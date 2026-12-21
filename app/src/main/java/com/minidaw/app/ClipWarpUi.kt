@@ -322,7 +322,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 if (b >= -1e-4f && b <= len + 1e-4f) {
                     val bar = abs(b % 4f) < 1e-4f; val beat = abs(b - Math.round(b)) < 1e-4f
                     drawLine(if (bar) Pal.orange.copy(alpha = 0.6f) else if (beat) Pal.line.copy(alpha = 0.6f) else Pal.line.copy(alpha = 0.3f), Offset(x, top), Offset(x, H - 6f), 1f)
-                    if (gi % labelEvery == 0) { labelPaint.color = android.graphics.Color.argb(200, 230, 230, 230); drawContext.canvas.nativeCanvas.drawText(fmtBeat(b), x + 3f, top - 8f, labelPaint) }
+                    if (gi % labelEvery == 0) { labelPaint.color = if (Pal.live) android.graphics.Color.argb(235, 18, 18, 18) else android.graphics.Color.argb(200, 230, 230, 230); drawContext.canvas.nativeCanvas.drawText(fmtBeat(b), x + 3f, top - 8f, labelPaint) }
                 }
                 gi++
             }

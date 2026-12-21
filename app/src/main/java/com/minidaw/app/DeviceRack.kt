@@ -110,10 +110,10 @@ fun Knob(label: String, value: Float, text: String, color: Color, onChange: (Flo
             }) {
             val s = size.minDimension; val sw = 3.5f.dp.toPx(); val r = s / 2f - 6.dp.toPx(); val c = Offset(s / 2f, s / 2f)
             val tl = Offset(c.x - r, c.y - r); val sz = Size(2f * r, 2f * r); val vv = value.coerceIn(0f, 1f)
-            // чёрный корпус с тенью и ободком
-            drawCircle(Color(0x66000000), r - sw * 0.2f, Offset(c.x, c.y + 1.5f.dp.toPx()))
-            drawCircle(Color(0xFF16181D), r - sw * 0.9f, c)
-            drawCircle(Color(0xFF2B2F38), r - sw * 0.9f, c, style = Stroke(1.dp.toPx()))
+            // корпус ручки: тёмный графит в Live 11 / глубокий тёмный в HUD
+            drawCircle(Color(0x33000000), r - sw * 0.2f, Offset(c.x, c.y + 1.dp.toPx()))
+            drawCircle(if (Pal.live) Color(0xFF3C3C3C) else Color(0xFF16181D), r - sw * 0.9f, c)
+            drawCircle(if (Pal.live) Color(0xFF5A5A5A) else Color(0xFF2B2F38), r - sw * 0.9f, c, style = Stroke(1.dp.toPx()))
             // серая подложка 270° и яркая шкала значения
             drawArc(Color(0xFF5C6370), 135f, 270f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
             if (bipolar) drawArc(color, 270f, 270f * (vv - 0.5f), false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
@@ -126,8 +126,8 @@ fun Knob(label: String, value: Float, text: String, color: Color, onChange: (Flo
             val a = Math.toRadians((135f + 270f * vv).toDouble())
             drawLine(color, Offset(c.x + (cos(a) * r * 0.30f).toFloat(), c.y + (sin(a) * r * 0.30f).toFloat()), Offset(c.x + (cos(a) * r * 0.78f).toFloat(), c.y + (sin(a) * r * 0.78f).toFloat()), 2.dp.toPx(), cap = StrokeCap.Round)
         }
-        Box(Modifier.padding(top = 1.dp).background(Color(0xFF0E1014), RoundedCornerShape(3.dp)).border(1.dp, Color(0xFF2B2F38), RoundedCornerShape(3.dp)).clickable { open = true }.padding(horizontal = 3.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
-            Text(text, fontSize = 9.sp, color = Color(0xFFE6E6E6), maxLines = 1)
+        Box(Modifier.padding(top = 1.dp).background(if (Pal.live) Pal.field else Color(0xFF0E1014), RoundedCornerShape(2.dp)).border(1.dp, if (Pal.live) Pal.line else Color(0xFF2B2F38), RoundedCornerShape(2.dp)).clickable { open = true }.padding(horizontal = 4.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = 9.sp, color = if (Pal.live) Pal.text else Color(0xFFE6E6E6), maxLines = 1)
         }
         Text(label, fontSize = 8.sp, color = Pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -428,7 +428,7 @@ private fun TrackCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
     DeviceCard("TRACK", Pal.green, Modifier.width(276.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.weight(1f).background(Pal.bg.copy(alpha = 0.45f), RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Output", fontSize = 9.sp, color = Pal.dim)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Knob("Volume", c[3], faderDb(c[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, edit = volEdit(c[3]) { ui.setTrack(t, Native.T_VOL, it) },
@@ -437,7 +437,7 @@ private fun TrackCard(ui: UiState, t: TrackUi) {
                         mods = ui.modsOn(t, 2, 0, 0, 0.5f), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 2, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 2, 0, 0, d) }, knob = 44.dp)
                 }
             }
-            Column(Modifier.weight(1f).background(Pal.bg.copy(alpha = 0.45f), RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Sends", fontSize = 9.sp, color = Pal.dim)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Knob("Send A", c[5], "${(c[5] * 100f).roundToInt()} %", Pal.green, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f,

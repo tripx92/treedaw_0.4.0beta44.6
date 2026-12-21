@@ -167,11 +167,16 @@ private object LiveBrowserState {
 @Composable
 fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
     val b = ui.browser
-    Column(modifier.background(Pal.bg).padding(4.dp)) {
+    LaunchedEffect(Unit) {
+        ui.placesLoad()
+        if (IS_DESKTOP_JVM && b.tree == null && b.picked.isEmpty()) desktopStartDir()?.let { b.src = 2; ui.browserOpen(Uri.fromFile(it)) }
+    }
+    Column(modifier.background(Pal.panel).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // Одна компактная строка поиска сверху (как в Ableton Live 11)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 Modifier.weight(1f).height(24.dp)
-                    .background(Pal.panel2, RoundedCornerShape(12.dp))
+                    .background(Pal.field, RoundedCornerShape(12.dp))
                     .border(1.dp, if (b.query.isNotEmpty()) Pal.orange else Pal.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -188,63 +193,30 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Btn("🎧 Auto", b.autoPrev, Modifier.width(56.dp).height(24.dp), Pal.green) { b.autoPrev = !b.autoPrev }
-            Btn("Files…", b.flat && b.src == 0, Modifier.width(44.dp).height(24.dp), Pal.blue) { ui.dialog = "files" }
-            Btn("Folder…", !b.flat, Modifier.width(52.dp).height(24.dp), Pal.blue) {
-                // право на папку могло быть отозвано (переустановка APK): тогда выбираем заново
-                val t = b.tree
-                val alive = t != null && ui.ctx.contentResolver.persistedUriPermissions.any { it.uri == t && it.isReadPermission }
-                if (t == null || (!alive && b.entries.isEmpty())) { ui.dialog = "tree" } else { b.flat = false }
-            }
-            Btn("📂", false, Modifier.width(26.dp).height(24.dp), Pal.blue) { ui.dialog = "tree" }
+            Btn("🎧", b.autoPrev, Modifier.width(26.dp).height(24.dp), Pal.green) { b.autoPrev = !b.autoPrev }
             Btn("✕", false, Modifier.width(24.dp).height(24.dp)) { ui.browserStopPreview(); ui.showBrowser = false }
         }
-        LaunchedEffect(Unit) {
-            ui.placesLoad()
-            if (IS_DESKTOP_JVM && b.tree == null && b.picked.isEmpty()) desktopStartDir()?.let { b.src = 2; ui.browserOpen(Uri.fromFile(it)) }   // первый запуск: ~/Music или ~/Downloads
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Btn("Picked", b.src == 0, Modifier.weight(1f).height(24.dp), Pal.orange) { b.src = 0; b.flat = true }
-            Btn("Project", b.src == 1, Modifier.weight(1f).height(24.dp), Pal.orange) { b.src = 1; ui.browserProjectRefresh() }
-            Btn("Places", b.src == 2, Modifier.weight(1f).height(24.dp), Pal.orange) { b.src = 2; if (b.tree != null) b.flat = false }
-        }
-        if (b.src == 1) Text(L("Project: ${b.project.size} файлов в папке проекта (записи и запечённые сэмплы)", "Project: ${b.project.size} files in the project folder (recordings and bounced samples)"), color = Pal.dim, fontSize = 10.sp)
-        if (b.src == 2 && IS_DESKTOP_JVM) {
-            val quick = remember { desktopQuickDirs() }; val drives = remember { desktopDrives() }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (pl in quick) Btn("📁 ${pl.label}", b.tree == Uri.fromFile(pl.dir), Modifier.widthIn(min = 64.dp).height(24.dp), Pal.blue) { b.flat = false; ui.browserOpen(Uri.fromFile(pl.dir)) }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (pl in drives) Btn("💽 ${pl.label}", b.tree == Uri.fromFile(pl.dir), Modifier.widthIn(min = 48.dp).height(24.dp), Pal.blue) { b.flat = false; ui.browserOpen(Uri.fromFile(pl.dir)) }
-            }
-        }
-        if (b.src == 2) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                b.places.forEachIndexed { i, (n, u) ->
-                    Btn("📁 $n", b.tree == u, Modifier.widthIn(min = 70.dp).height(24.dp), Pal.blue) { ui.browserOpen(u) }
-                    Btn("✕", false, Modifier.width(22.dp).height(24.dp), Pal.red) { ui.placeRemove(i) }
-                }
-                Btn(L("📌 Закрепить", "📌 Pin current"), false, Modifier.width(96.dp).height(24.dp), Pal.green) {
-                    val t = b.tree; if (t == null) ui.dialog = "tree" else ui.placePin((b.stack.firstOrNull()?.second?.takeIf { it != "/" } ?: Uri.decode(t.lastPathSegment ?: "Folder").substringAfterLast('/').substringAfterLast(':').ifBlank { "Folder" }), t)
-                }
-                Btn(L("+ Папка…", "+ Folder…"), false, Modifier.width(66.dp).height(24.dp), Pal.blue) { ui.dialog = "tree" }
-            }
-        }
-        if (b.src == 1) {} else if (b.flat) {
-            if (b.picked.isEmpty()) Text("Files… - pick .wav .flac .m4a .aac .opus .ogg .mp3 .mp4 .mov .mkv .webm (works in Downloads and on SD). Folder… - browse a folder.", color = Pal.dim, fontSize = 10.sp)
-            else Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${b.picked.size} files", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                Btn("Clear", false, Modifier.width(40.dp).height(22.dp)) { ui.browserStopPreview(); b.picked.clear() }
+        // Навигационная строка текущей папки / действий
+        if (b.src == 1) {
+            Text(L("Project: ${b.project.size} файлов", "Project: ${b.project.size} files"), color = Pal.dim, fontSize = 10.sp)
+        } else if (b.flat) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (b.picked.isEmpty()) L("Picked: пусто", "Picked: empty") else "${b.picked.size} files", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Btn("+ Files…", false, Modifier.width(56.dp).height(20.dp), Pal.blue) { ui.dialog = "files" }
+                if (b.picked.isNotEmpty()) Btn("Clear", false, Modifier.width(40.dp).height(20.dp)) { ui.browserStopPreview(); b.picked.clear() }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Btn("..", false, Modifier.width(28.dp).height(22.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Btn("..", false, Modifier.width(24.dp).height(20.dp)) {
                     if (b.stack.size > 1) { b.stack.removeAt(b.stack.size - 1); ui.browserRefresh() }
-                    else if (b.tree?.scheme == "file") { b.tree?.path?.let { File(it).parentFile }?.let { ui.browserOpen(Uri.fromFile(it)) } }   // Desktop: выше стартовой папки, вплоть до корня диска
+                    else if (b.tree?.scheme == "file") { b.tree?.path?.let { File(it).parentFile }?.let { ui.browserOpen(Uri.fromFile(it)) } }
                 }
-                Text(if (b.tree?.scheme == "file") (b.stack.lastOrNull()?.first ?: "") else b.stack.joinToString("/") { it.second }.replace("//", "/"), color = Pal.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (b.simBusy) Text("≈ …", color = Pal.orange, fontSize = 10.sp)
-                if (b.simRef != null) Btn("≈ ✕", false, Modifier.width(36.dp).height(22.dp), Pal.red) { ui.browserSimilarReset() }
+                Text(if (b.tree?.scheme == "file") (b.stack.lastOrNull()?.first ?: "") else b.stack.joinToString("/") { it.second }.replace("//", "/"), color = Pal.dim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (b.simBusy) Text("≈ …", color = Pal.orange, fontSize = 9.sp)
+                if (b.simRef != null) Btn("≈ ✕", false, Modifier.width(32.dp).height(20.dp), Pal.red) { ui.browserSimilarReset() }
+                Btn("📌", false, Modifier.width(22.dp).height(20.dp), Pal.green) {
+                    val t = b.tree; if (t == null) ui.dialog = "tree" else ui.placePin((b.stack.firstOrNull()?.second?.takeIf { it != "/" } ?: Uri.decode(t.lastPathSegment ?: "Folder").substringAfterLast('/').substringAfterLast(':').ifBlank { "Folder" }), t)
+                }
             }
         }
         val target = ui.selectedTrack
@@ -264,12 +236,35 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                 Text("CATEGORIES", color = Pal.dim, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                 LiveBrowserState.categories.forEachIndexed { idx, catName ->
                     val active = LiveBrowserState.selCategory == idx && LiveBrowserState.selCollection < 0
-                    Row(Modifier.fillMaxWidth().height(21.dp).clip(RoundedCornerShape(3.dp)).background(if (active) Pal.orange else Color.Transparent)
+                    Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(3.dp)).background(if (active) Pal.orange else Color.Transparent)
                         .clickable { LiveBrowserState.selCategory = idx; LiveBrowserState.selCollection = -1 }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(catName, color = Pal.text, fontSize = 10.sp, fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null, maxLines = 1)
                     }
                 }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+                Text("PLACES", color = Pal.dim, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                @Composable fun PlaceRow(label: String, active: Boolean, onClick: () -> Unit) {
+                    Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(3.dp)).background(if (active) Pal.btn else Color.Transparent)
+                        .clickable(onClick = onClick).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = Pal.text, fontSize = 10.sp, fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                PlaceRow("Picked", b.src == 0) { b.src = 0; b.flat = true }
+                PlaceRow("Project", b.src == 1) { b.src = 1; ui.browserProjectRefresh() }
+                if (IS_DESKTOP_JVM) {
+                    val quick = remember { desktopQuickDirs() }; val drives = remember { desktopDrives() }
+                    for (pl in quick) PlaceRow("📁 ${pl.label}", b.src == 2 && b.tree == Uri.fromFile(pl.dir)) { b.src = 2; b.flat = false; ui.browserOpen(Uri.fromFile(pl.dir)) }
+                    for (pl in drives) PlaceRow("💽 ${pl.label}", b.src == 2 && b.tree == Uri.fromFile(pl.dir)) { b.src = 2; b.flat = false; ui.browserOpen(Uri.fromFile(pl.dir)) }
+                }
+                b.places.forEachIndexed { i, (n, u) ->
+                    Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(3.dp)).background(if (b.src == 2 && b.tree == u) Pal.btn else Color.Transparent)
+                        .clickable { b.src = 2; b.flat = false; ui.browserOpen(u) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("📁 $n", color = Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("×", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.clickable { ui.placeRemove(i) }.padding(start = 2.dp))
+                    }
+                }
+                PlaceRow("+ Add Folder…", false) { ui.dialog = "tree" }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Text(smartHint(target, ui.selScene), color = Pal.dim, fontSize = 10.sp, maxLines = 2)
