@@ -89,6 +89,7 @@ fun TopBar(ui: UiState) {
         Btn("ALT", ui.altMode, Modifier.width(32.dp).height(26.dp), Pal.yellow) { ui.altMode = !ui.altMode }
         Btn("Capture", false, Modifier.width(52.dp).height(26.dp)) { ui.captureScene() }
         Spacer(Modifier.width(12.dp))
+        Btn(if (Pal.live) "Live" else "Dark", Pal.live, Modifier.width(36.dp).height(26.dp), Pal.orange) { Pal.live = !Pal.live }
         Row(Modifier.clickable { ui.dialog = "perf" }.padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("CPU ${(ui.cpu * 100).toInt()}%", color = if (ui.cpu > 0.7f) Pal.red else Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
             if (ui.xruns > 0) Text("xrun ${ui.xruns}", color = Pal.red, fontSize = 10.sp)
@@ -114,6 +115,9 @@ fun SessionView(ui: UiState, modifier: Modifier = Modifier) {
                 Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hs)) {
                     vis.forEachIndexed { i, t -> key(t.id) { TrackColumn(ui, t, i + 1, vs, colW) } }
                     AddTrackColumn(ui)
+                    Box(Modifier.widthIn(min = 160.dp).fillMaxHeight().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Drop Files and Devices Here", color = Pal.dim.copy(alpha = 0.7f), fontSize = 11.sp)
+                    }
                     ReturnColumn(ui, 0, vs); ReturnColumn(ui, 1, vs)
                 }
                 MasterColumn(ui, vs)

@@ -110,86 +110,98 @@ fun ArrangeView(ui: UiState) {
                 }
             }
         }
-        Row(Modifier.weight(1f)) {
-            // ---- имена дорожек
-            Column(Modifier.width(HEAD_W).fillMaxHeight()) {
-                Spacer(Modifier.height(RULER))
-                Column(Modifier.verticalScroll(ui.arrVs)) {
+        val headersBlock: @Composable () -> Unit = {
+            Column(Modifier.width(HEAD_W).fillMaxHeight().background(Pal.panel)) {
+                Row(
+                    Modifier.fillMaxWidth().height(RULER).background(Pal.panel2).border(0.5.dp, Pal.line).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Btn("Set", false, Modifier.width(28.dp).height(20.dp)) { ui.captureScene() }
+                    Btn("IO", LiveUi.ioOpen, Modifier.width(24.dp).height(20.dp), Pal.orange) { LiveUi.ioOpen = !LiveUi.ioOpen }
+                    Btn("M", ui.showMixer, Modifier.width(22.dp).height(20.dp), Pal.orange) { ui.showMixer = !ui.showMixer }
+                    Btn("R", a.recording, Modifier.width(22.dp).height(20.dp), Pal.red) { ui.arrSetRecord(!a.recording) }
+                }
+                Column(Modifier.weight(1f).verticalScroll(ui.arrVs)) {
                     vis.forEachIndexed { idx, t ->
                         val isSel = ui.selTrack == t.id
                         val active = t.cfg[7] > 0.5f
                         val solo = t.cfg[8] > 0.5f
-                        Row(Modifier.fillMaxWidth().height(ROW).padding(bottom = 1.dp)
-                            .background(if (isSel) Pal.panel2 else Pal.panel)
-                            .border(if (isSel) 1.dp else 0.dp, if (isSel) Pal.orange.copy(alpha = 0.7f) else Color.Transparent)
-                            .clickable { ui.selTrack = t.id }
-                            .padding(end = 3.dp),
+                        Row(
+                            Modifier.fillMaxWidth().height(ROW).padding(bottom = 1.dp)
+                                .background(if (isSel) Pal.panel2 else Pal.panel)
+                                .border(if (isSel) 1.dp else 0.5.dp, if (isSel) Pal.orange else Pal.line)
+                                .clickable { ui.selTrack = t.id }
+                                .padding(end = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Цветная полоса дорожки слева (как в Ableton)
-                            Box(Modifier.width(5.dp).fillMaxHeight().background(t.colorC))
-                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.Center) {
+                            Box(
+                                Modifier.width(64.dp).fillMaxHeight().background(t.colorC).padding(horizontal = 4.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (t.isGroup) {
-                                        Text(if (t.folded) "▸" else "▾", color = Pal.text, fontSize = 10.sp, modifier = Modifier.clickable { t.folded = !t.folded })
-                                    }
-                                    Text(t.name, color = if (isSel) Color.White else Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (t.isGroup) Text(if (t.folded) "▸" else "▾", color = Color.Black, fontSize = 10.sp, modifier = Modifier.clickable { t.folded = !t.folded })
+                                    Text("${idx + 1} ${t.name}", color = Color.Black, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                // Мини-фейдер громкости (горизонтальный) + уровень сигнала
-                                Row(Modifier.fillMaxWidth().height(12.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color(0xFF0A0D12))
-                                        .pointerInput(t.id) {
-                                            detectDragGestures { ch, _ -> ch.consume(); ui.setTrack(t, Native.T_VOL, (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)) }
-                                        }
-                                        .pointerInput(t.id) {
-                                            detectTapGestures(onDoubleTap = { ui.setTrack(t, Native.T_VOL, 0.85f) }) { o -> ui.setTrack(t, Native.T_VOL, (o.x / size.width.toFloat()).coerceIn(0f, 1f)) }
-                                        }
+                            }
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.Center) {
+                                Text(if (t.isGroup) "Group" else if (t.isInst) "All Ins" else "Ext. In", color = Pal.dim, fontSize = 8.sp, maxLines = 1)
+                                Row(Modifier.fillMaxWidth().height(11.dp).padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color(0xFF22252A))
+                                        .pointerInput(t.id) { detectDragGestures { ch, _ -> ch.consume(); ui.setTrack(t, Native.T_VOL, (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)) } }
+                                        .pointerInput(t.id) { detectTapGestures(onDoubleTap = { ui.setTrack(t, Native.T_VOL, 0.85f) }) { o -> ui.setTrack(t, Native.T_VOL, (o.x / size.width.toFloat()).coerceIn(0f, 1f)) } }
                                     ) {
                                         ui.tick
                                         val pk = max(ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK], ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 1]).coerceIn(0f, 1f)
-                                        drawRect(Pal.green.copy(alpha = 0.55f), Offset.Zero, Size(size.width * pk, size.height))
+                                        drawRect(Pal.green.copy(alpha = 0.7f), Offset.Zero, Size(size.width * pk, size.height))
                                         val vx = t.cfg[3].coerceIn(0f, 1f) * size.width
                                         drawLine(Pal.orange, Offset(vx, 0f), Offset(vx, size.height), 2f)
                                     }
                                 }
                             }
-                            // Кнопки Mute (номер), Solo, Arm справа (в стиле Ableton Arrangement)
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Btn("${idx + 1}", active, Modifier.width(20.dp).height(20.dp), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (active) 0f else 1f) }
-                                Btn("S", solo, Modifier.width(20.dp).height(20.dp), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (solo) 0f else 1f) }
-                                if (!t.isGroup) Btn("●", t.armed, Modifier.width(20.dp).height(20.dp), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
+                                Btn("${idx + 1}", active, Modifier.width(19.dp).height(20.dp), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (active) 0f else 1f) }
+                                Btn("S", solo, Modifier.width(19.dp).height(20.dp), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (solo) 0f else 1f) }
+                                if (!t.isGroup) Btn("●", t.armed, Modifier.width(19.dp).height(20.dp), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
                             }
                         }
                         if (ui.selTrack == t.id) Box(Modifier.fillMaxWidth().height(LANE_H).background(Pal.panel2).padding(3.dp)) { Text("▸ ${laneNames[a.laneParam]}" + (if (a.laneParam in 5..6) " (global)" else ""), color = Pal.green, fontSize = 10.sp) }
                     }
                 }
             }
-            // ---- таймлайн
+        }
+        val timelineBlock: @Composable RowScope.() -> Unit = {
             Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { vw = it.width }.mouseButtons(onWheel = { dy, pos ->
-                if (MouseMods.ctrl) {   // Ctrl + колесо: зум по горизонтали вокруг курсора
+                if (MouseMods.ctrl) {
                     val old = a.zoom; val nz = (old * (if (dy < 0f) 1.15f else 1f / 1.15f)).coerceIn(4f, 120f)
                     if (nz != old) { val beat = (pos.x + hs.value) / dens.density / old; a.zoom = nz; val tgt = (beat * nz * dens.density - pos.x).roundToInt().coerceAtLeast(0); wheelScope.launch { withFrameNanos { }; hs.scrollTo(tgt) } }
                     true
-                } else if (MouseMods.shift) { wheelScope.launch { hs.scrollTo((hs.value + dy * 60f * dens.density).roundToInt().coerceAtLeast(0)) }; true }   // Shift + колесо: горизонтальная прокрутка
-                else false   // обычное колесо - вертикальная прокрутка дорожек (verticalScroll)
+                } else if (MouseMods.shift) { wheelScope.launch { hs.scrollTo((hs.value + dy * 60f * dens.density).roundToInt().coerceAtLeast(0)) }; true }
+                else false
             }).horizontalScroll(hs)) {
                 val totalW = (a.end() * a.zoom).dp
-                Column(Modifier.width(totalW)) {
+                Column(Modifier.width(totalW).fillMaxHeight()) {
                     Ruler(ui, totalW)
-                    Column(Modifier.verticalScroll(ui.arrVs)) {
+                    Column(Modifier.weight(1f).verticalScroll(ui.arrVs)) {
                         for (t in vis) {
                             TrackRow(ui, t, dens)
                             if (ui.selTrack == t.id) LaneEditor(ui, t, dens)
                         }
+                        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                            Text("Drop Files and Devices Here", color = Pal.dim.copy(alpha = 0.7f), fontSize = 12.sp)
+                        }
                     }
                 }
-                // плейхед
                 Canvas(Modifier.width(totalW).fillMaxHeight()) {
                     ui.tick; val x = ui.snap[0] * a.zoom * dens.density
                     if (a.loopOn && a.loopE > a.loopS) drawRect(Pal.orange.copy(alpha = 0.07f), Offset(a.loopS * a.zoom * dens.density, 0f), Size((a.loopE - a.loopS) * a.zoom * dens.density, size.height))
                     drawLine(Pal.red, Offset(x, 0f), Offset(x, size.height), 2f)
                 }
             }
+        }
+        Row(Modifier.weight(1f)) {
+            if (Pal.live) { timelineBlock(); headersBlock() }
+            else { headersBlock(); timelineBlock() }
         }
         ArrMiniMap(ui, vis, hs, dens)
     }
