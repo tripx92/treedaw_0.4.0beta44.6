@@ -1,0 +1,143 @@
+name: Build All (Android + Desktop)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install NDK and CMake
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create Gradle wrapper
+        run: gradle wrapper --gradle-version 8.7 --no-daemon
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: TreeDAW-android-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  build-desktop-linux:
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install build packages
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libasound2-dev libpulse-dev
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create Gradle wrapper
+        run: gradle wrapper --gradle-version 8.7 --no-daemon -Ptreedaw.noAndroid
+      - name: Build libminidaw.so and distributable
+        run: ./gradlew :desktop-app:buildJni :desktop-app:createDistributable -Ptreedaw.noAndroid -PcmakeGen=Ninja --no-daemon --stacktrace
+      - name: Archive
+        run: tar -czf TreeDAW-linux-x64.tar.gz -C desktop-app/build/compose/binaries/main/app TreeDAW
+      - name: Upload
+        uses: actions/upload-artifact@v5
+        with:
+          name: TreeDAW-desktop-linux
+          path: TreeDAW-linux-x64.tar.gz
+          if-no-files-found: error
+
+  build-desktop-windows:
+    runs-on: windows-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Set up MinGW-w64 (MSYS2 UCRT64)
+        id: msys
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - name: Add MinGW to PATH
+        shell: pwsh
+        run: '"${{ steps.msys.outputs.msys2-location }}\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create Gradle wrapper
+        shell: bash
+        run: gradle wrapper --gradle-version 8.7 --no-daemon -Ptreedaw.noAndroid
+      - name: Build minidaw.dll and distributable
+        shell: bash
+        run: ./gradlew :desktop-app:buildJni :desktop-app:createDistributable -Ptreedaw.noAndroid -PcmakeGen=Ninja --no-daemon --stacktrace
+      - name: Check minidaw.dll dependencies (system DLLs only)
+        shell: bash
+        run: |
+          DLL=$(find desktop-app/build -name minidaw.dll | head -n1)
+          echo "DLL: $DLL"
+          objdump -p "$DLL" | grep "DLL Name" | tee deps.txt
+          if grep -iE "libstdc|libgcc|libwinpthread" deps.txt; then echo "minidaw.dll зависит от MinGW DLL"; exit 1; fi
+      - name: Smoke test (JVM + native lib load)
+        shell: bash
+        run: |
+          APP=desktop-app/build/compose/binaries/main/app/TreeDAW
+          ls "$APP" "$APP/app" "$APP/runtime/bin" | head -40
+          test -f "$APP/TreeDAW.exe"
+          test -f "$APP/runtime/bin/server/jvm.dll"
+          test -f "$APP/app/resources/minidaw.dll"
+      - name: Archive
+        shell: pwsh
+        run: Compress-Archive -Path desktop-app/build/compose/binaries/main/app/TreeDAW -DestinationPath TreeDAW-windows-x64.zip
+      - name: Upload
+        uses: actions/upload-artifact@v5
+        with:
+          name: TreeDAW-desktop-windows
+          path: TreeDAW-windows-x64.zip
+          if-no-files-found: error
+
+  build-desktop-macos:
+    runs-on: macos-latest
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.workers.max=2 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create Gradle wrapper
+        run: gradle wrapper --gradle-version 8.7 --no-daemon -Ptreedaw.noAndroid
+      - name: Build libminidaw.dylib and distributable
+        run: ./gradlew :desktop-app:buildJni :desktop-app:createDistributable -Ptreedaw.noAndroid --no-daemon --stacktrace
+      - name: Archive
+        run: ditto -c -k --sequesterRsrc --keepParent desktop-app/build/compose/binaries/main/app/TreeDAW.app TreeDAW-macos.zip
+      - name: Upload
+        uses: actions/upload-artifact@v5
+        with:
+          name: TreeDAW-desktop-macos
+          path: TreeDAW-macos.zip
+          if-no-files-found: error
