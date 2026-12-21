@@ -399,6 +399,99 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     }
 }
 
+
+private fun samplerText(i: Int, v: Float): String {
+    val us = java.util.Locale.US
+    return when (i) {
+        0, 1, 12, 13 -> String.format(us, "%.0f %%", v * 100f)
+        2 -> String.format(us, "%+.1f st", (v - 0.5f) * 48f)
+        3 -> { val hz = 25f * 720f.pow(v.coerceIn(0f, 1f)); if (hz >= 1000f) String.format(us, "%.2fk", hz / 1000f) else String.format(us, "%.0f Hz", hz) }
+        4, 5, 8 -> String.format(us, "%.0f %%", v * 100f)
+        6, 7, 9 -> { val ms = 1f * 4000f.pow(v.coerceIn(0f, 1f)); if (ms >= 1000f) String.format(us, "%.2f s", ms / 1000f) else String.format(us, "%.0f ms", ms) }
+        10 -> faderDb(v) + " dB"
+        else -> String.format(us, "%.0f %%", v * 100f)
+    }
+}
+
+@Composable
+private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
+    val c = t.cfg
+    val mode = min(2, (c[25 + 11] * 3f).toInt())
+    val startV = c[25 + 0].coerceIn(0f, 1f)
+    val loopV = c[25 + 1].coerceIn(0f, 1f)
+    val endV = c[25 + 12].coerceIn(0.01f, 1f)
+    val smpName = when {
+        t.sampleSrc.isNotEmpty() -> android.net.Uri.decode(t.sampleSrc).substringAfterLast('/').substringAfterLast(':')
+        t.samplerFrom != null -> L("Сэмпл из клипа (Slice/Audio)", "Clip Sample (Slice/Audio)")
+        else -> L("Нет сэмпла — нажмите Load в браузере", "No sample — click Load in Browser")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Classic", "1-Shot", "Slice").forEachIndexed { idx, label ->
+                Btn(label, mode == idx, Modifier.width(56.dp).height(22.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Root: C3", fontSize = 9.sp, color = Pal.dim)
+            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(62.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(3.dp))
+                .background(if (Pal.live) Color(0xFF2B2E33) else Color(0xFF0A0D12))
+                .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
+                .pointerInput(t.id) {
+                    detectDragGestures { ch, _ ->
+                        ch.consume()
+                        val x = (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        if (abs(x - startV) <= abs(x - endV)) ui.setInst(t, 0, min(x, endV - 0.02f)) else ui.setInst(t, 12, max(x, startV + 0.02f))
+                    }
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width; val h = size.height; val x0 = startV * w; val x1 = max(x0 + 4f, endV * w); val xl = loopV * w
+                drawRect(Color.Black.copy(alpha = 0.45f), Offset.Zero, Size(x0, h))
+                drawRect(Color.Black.copy(alpha = 0.45f), Offset(x1, 0f), Size(max(0f, w - x1), h))
+                drawRect(Pal.orange.copy(alpha = 0.18f), Offset(x0, 0f), Size(x1 - x0, h))
+                for (k in 0 until 64) {
+                    val bx = x0 + (x1 - x0) * (k + 0.5f) / 64f
+                    val amp = (0.25f + 0.65f * abs(sin(k * 0.42f)) * (1f - k / 83f)).coerceIn(0.1f, 0.9f)
+                    drawLine(Pal.orange.copy(alpha = 0.85f), Offset(bx, h * (0.5f - amp * 0.4f)), Offset(bx, h * (0.5f + amp * 0.4f)), 2f)
+                }
+                drawLine(Pal.green, Offset(x0, 0f), Offset(x0, h), 2f)
+                if (mode == 0) drawLine(Pal.blue, Offset(xl, 0f), Offset(xl, h), 1.5f)
+                drawLine(Pal.red, Offset(x1, 0f), Offset(x1, h), 2f)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(smpName, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("S:${(startV * 100).roundToInt()}%  E:${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 9.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Sample & Filter", fontSize = 9.sp, color = Pal.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (i in listOf(0, 12, 1, 2, 3, 4)) {
+                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                    val lbl = if (i == 12) "End" else Names.instParams[5][i]
+                    Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 2) 0.5f else if (i == 12 || i == 3) 1f else 0f,
+                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 44.dp)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Envelope & Output", fontSize = 9.sp, color = Pal.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (i in listOf(5, 6, 7, 8, 9, 13, 10)) {
+                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                    val lbl = if (i == 13) "Gate" else Names.instParams[5][i]
+                    Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 10) 0.85f else if (i == 8) 1f else null,
+                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 44.dp)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun InstCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val names = Names.instParams.getOrNull(t.instType) ?: emptyList()
@@ -407,10 +500,11 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     if (full) WavetableFull(ui, t) { full = false }
     LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
     val cols = min(8, max(4, (names.size + 1) / 2))
-    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width((cols * 62 + 14).dp), header = {
+    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(if (t.instType == 5) 422.dp else (cols * 62 + 22).dp), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(112.dp))
         if (t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
+        if (t.instType == 5) { SamplerPanel(ui, t, bindCol); return@DeviceCard }
         KnobRows(names.size, cols) { i ->
             val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
             val ps = t.instType == 8

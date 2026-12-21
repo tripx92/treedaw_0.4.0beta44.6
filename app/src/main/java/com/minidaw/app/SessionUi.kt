@@ -91,7 +91,7 @@ fun TopBar(ui: UiState) {
         Spacer(Modifier.width(12.dp))
         Btn(if (Pal.live) "Live" else "Dark", Pal.live, Modifier.width(36.dp).height(26.dp), Pal.orange) { Pal.live = !Pal.live }
         Row(Modifier.clickable { ui.dialog = "perf" }.padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("CPU ${(ui.cpu * 100).toInt()}%", color = if (ui.cpu > 0.7f) Pal.red else Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+            Text("CPU ${(ui.cpu * 100).toInt()}%", color = if (ui.cpu > 0.7f) Pal.red else Pal.text, fontSize = 10.sp)
             if (ui.xruns > 0) Text("xrun ${ui.xruns}", color = Pal.red, fontSize = 10.sp)
         }
         if (!ui.audioOk) Text("audio engine not started", color = Pal.red, fontSize = 10.sp)
