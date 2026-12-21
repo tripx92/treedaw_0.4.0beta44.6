@@ -13,6 +13,7 @@ import android.media.AudioTrack
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,6 +150,8 @@ fun UiState.browserPreview(e: Entry) {
     }
 }
 
+private data class TreeRow(val entry: Entry, val depth: Int)
+
 private object LiveBrowserState {
     val colNames = listOf("Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray")
     val colColors = listOf(Color(0xFFFF4D4D), Color(0xFFFF9E2C), Color(0xFFFFD83B), Color(0xFF39D96C), Color(0xFF47A8FF), Color(0xFFB36BFF), Color(0xFF9AA3AD))
@@ -156,6 +159,8 @@ private object LiveBrowserState {
     var selCollection by mutableIntStateOf(-1)
     var selCategory by mutableIntStateOf(0)
     val tags = mutableStateMapOf<String, Int>()
+    val expanded = mutableStateMapOf<String, List<Entry>>()
+    val loading = mutableStateMapOf<String, Boolean>()
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -164,9 +169,24 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
     val b = ui.browser
     Column(modifier.background(Pal.bg).padding(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.weight(1f).height(24.dp).background(Pal.frame, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-                if (b.query.isEmpty()) Text("Search (Ctrl + F)", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1)
-                androidx.compose.foundation.text.BasicTextField(b.query, { b.query = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 11.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.fillMaxWidth())
+            Row(
+                Modifier.weight(1f).height(24.dp)
+                    .background(Pal.panel2, RoundedCornerShape(12.dp))
+                    .border(1.dp, if (b.query.isNotEmpty()) Pal.orange else Pal.line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("⌕", color = if (b.query.isNotEmpty()) Pal.orange else Pal.dim, fontSize = 12.sp)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (b.query.isEmpty()) Text("Search (Ctrl + F)", color = Pal.dim, fontSize = 10.sp, maxLines = 1)
+                    androidx.compose.foundation.text.BasicTextField(b.query, { b.query = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Pal.text, fontSize = 11.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.orange), modifier = Modifier.fillMaxWidth())
+                }
+                if (b.query.isNotEmpty()) {
+                    Box(Modifier.size(16.dp).clip(RoundedCornerShape(8.dp)).background(Pal.btn).clickable { b.query = "" }, contentAlignment = Alignment.Center) {
+                        Text("✕", color = Pal.text, fontSize = 9.sp)
+                    }
+                }
             }
             Btn("🎧 Auto", b.autoPrev, Modifier.width(56.dp).height(24.dp), Pal.green) { b.autoPrev = !b.autoPrev }
             Btn("Files…", b.flat && b.src == 0, Modifier.width(44.dp).height(24.dp), Pal.blue) { ui.dialog = "files" }
@@ -281,7 +301,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                     }
                 } else {
                     val rawList = if (b.src == 1) b.project else if (b.flat) b.picked else b.entries
-                    val filtered = rawList.filter { e ->
+                    fun matchEntry(e: Entry): Boolean {
                         val qOk = b.query.isBlank() || e.name.contains(b.query, ignoreCase = true)
                         val cOk = LiveBrowserState.selCollection < 0 || LiveBrowserState.tags[e.docId] == LiveBrowserState.selCollection
                         val ext = e.name.substringAfterLast('.', "").lowercase(); val low = e.name.lowercase()
@@ -292,12 +312,58 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                             4 -> isVideoFileName(e.name)
                             else -> true
                         }
-                        qOk && cOk && catOk
-                    }.let { l -> if (b.simRef != null && !b.flat && b.src != 1) l.sortedWith(compareBy({ !it.isDir }, { -(b.simScore[it.docId] ?: -1f) })) else l }
+                        return qOk && cOk && catOk
+                    }
+                    val baseSorted = rawList.filter(::matchEntry)
+                        .let { l -> if (b.simRef != null && !b.flat && b.src != 1) l.sortedWith(compareBy({ !it.isDir }, { -(b.simScore[it.docId] ?: -1f) })) else l }
+                    val treeRows = ArrayList<TreeRow>()
+                    fun appendTree(itemsList: List<Entry>, depth: Int) {
+                        for (it in itemsList) {
+                            if (!matchEntry(it)) continue
+                            treeRows.add(TreeRow(it, depth))
+                            if (it.isDir && depth < 5) {
+                                LiveBrowserState.expanded[it.docId]?.let { kids -> appendTree(kids, depth + 1) }
+                            }
+                        }
+                    }
+                    appendTree(baseSorted, 0)
+                    fun toggleDir(dir: Entry) {
+                        if (LiveBrowserState.expanded.containsKey(dir.docId)) {
+                            LiveBrowserState.expanded.remove(dir.docId)
+                        } else {
+                            val tr = b.tree ?: return
+                            if (LiveBrowserState.loading[dir.docId] == true) return
+                            LiveBrowserState.loading[dir.docId] = true
+                            ui.scope.launch {
+                                val kids = withContext(Dispatchers.IO) { listDir(ui.ctx, tr, dir.docId) }
+                                LiveBrowserState.expanded[dir.docId] = kids
+                                LiveBrowserState.loading.remove(dir.docId)
+                            }
+                        }
+                    }
                     LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                        items(filtered) { e ->
+                        items(treeRows, key = { "${it.depth}:${it.entry.docId}" }) { row ->
+                            val e = row.entry
+                            val isExp = e.isDir && LiveBrowserState.expanded.containsKey(e.docId)
                             val tagIdx = LiveBrowserState.tags[e.docId] ?: -1
-                            Row(Modifier.fillMaxWidth().height(28.dp).pointerInput(e.docId, b.autoPrev) { detectTapGestures(onTap = { if (e.isDir) { b.stack.add(e.docId to e.name); ui.browserRefresh() } else if (b.autoPrev && e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }, onDoubleTap = { if (!e.isDir) { if (isVideoFileName(e.name)) ui.loadVideoFromBrowser(e.name, e.uri) else ui.smartLoad(e) } }) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().height(28.dp).padding(start = (row.depth * 14).dp)
+                                    .pointerInput(e.docId, b.autoPrev) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                if (e.isDir) toggleDir(e)
+                                                else if (b.autoPrev && e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e)
+                                            },
+                                            onDoubleTap = {
+                                                if (e.isDir) { b.stack.add(e.docId to e.name); ui.browserRefresh() }
+                                                else if (isVideoFileName(e.name)) ui.loadVideoFromBrowser(e.name, e.uri)
+                                                else ui.smartLoad(e)
+                                            }
+                                        )
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 if (!e.isDir) {
                                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (tagIdx in 0..6) LiveBrowserState.colColors[tagIdx] else Pal.line.copy(alpha = 0.4f))
                                         .clickable {
@@ -305,7 +371,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                                             if (next < 0) LiveBrowserState.tags.remove(e.docId) else LiveBrowserState.tags[e.docId] = next
                                         })
                                 }
-                                if (e.isDir) Text("📁", fontSize = 12.sp, modifier = Modifier.width(24.dp))
+                                if (e.isDir) Text((if (isExp) "▾ 📂" else "▸ 📁"), color = if (isExp) Pal.orange else Pal.text, fontSize = 11.sp, modifier = Modifier.width(34.dp))
                                 else Btn(if (b.previewing == e.docId) "■" else "▶", b.previewing == e.docId, Modifier.width(24.dp).height(22.dp), Pal.green) { if (e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }
                                 Text(e.name, color = Pal.text, fontWeight = if (e.isDir) androidx.compose.ui.text.font.FontWeight.Bold else null, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 val isMid = e.name.substringAfterLast('.', "").lowercase().let { it == "mid" || it == "midi" }

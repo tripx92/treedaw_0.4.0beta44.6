@@ -15,8 +15,19 @@ import kotlinx.coroutines.delay
 object Help {
     var on by mutableStateOf(false)
     var card by mutableStateOf<String?>(null)
+    var infoOpen by mutableStateOf(true)
+    var hoverTitle by mutableStateOf<String?>(null)
+    var hoverDesc by mutableStateOf<String?>(null)
     private var stamp by mutableIntStateOf(0)
     val version get() = stamp
+
+    fun hover(title: String, desc: String? = null) {
+        hoverTitle = title
+        hoverDesc = desc ?: describe(title)
+    }
+    fun clearHover(title: String) {
+        if (hoverTitle == title) { hoverTitle = null; hoverDesc = null }
+    }
 
     /** key -> (RU, EN) */
     private val dict: Map<String, Pair<String, String>> = mapOf(
@@ -96,7 +107,15 @@ object Help {
         "≈ ✕" to ("Сбросить сортировку по сходству и вернуть обычный порядок файлов." to "Reset the similarity sort and restore the normal file order."),
         "Follow Sel" to ("Осциллограф следует за выбранной дорожкой (сигнал после её FX и фейдера). Без выбора показывается Master." to "The scope follows the selected track (signal after its FX and fader). With no selection it shows Master."),
         "MST" to ("Источник осциллографа: Master." to "Scope source: Master."),
-        "Clear" to ("Очистить список выбранных файлов." to "Clear the list of picked files.")
+        "Clear" to ("Очистить список выбранных файлов." to "Clear the list of picked files."),
+        "CLIP" to ("Clip View: редактор аудиоклипа (волна, Warp-маркеры, транспозиция) или MIDI-клипа (Piano Roll, велосити)." to "Clip View: audio clip editor (waveform, Warp markers, transpose) or MIDI clip editor (Piano Roll, velocity)."),
+        "DEVICE" to ("Device View: цепочка инструментов и эффектов выбранной дорожки, макросы и модуляция." to "Device View: instrument and audio effect chain for the selected track, macros and modulation."),
+        "MIX" to ("Mixer View: уровни, панорама, посылы Send A/B и роутинг всех дорожек." to "Mixer View: levels, panning, Send A/B and routing across all tracks."),
+        "FOC" to ("Focus Mode: сворачивает боковые панели, оставляя максимум места для рабочей области." to "Focus Mode: collapses side panels to maximize workspace area."),
+        "⤢" to ("Развернуть текущую вкладку на весь экран." to "Expand the current view to full screen."),
+        "✕" to ("Скрыть нижнюю панель Detail View." to "Hide the bottom Detail View panel."),
+        "+FX" to ("Добавить аудиоэффект в конец цепочки выбранной дорожки." to "Add an audio effect to the end of the selected track chain."),
+        "Macro" to ("Macro Controls (1–8): назначьте несколько параметров устройств на одну ручку с кривыми отклика." to "Macro Controls (1–8): map multiple device parameters to a single knob with response curves.")
     )
 
     fun describe(key: String): String = dict[key]?.let { if (Lang.ru) it.first else it.second } ?: when {

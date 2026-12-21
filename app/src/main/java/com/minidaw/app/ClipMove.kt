@@ -67,25 +67,25 @@ fun ClipMoveDialog(ui: UiState) {
     val targets = ui.tracks.filter { ui.clipFits(src, s, it) }
     var tid by remember { mutableIntStateOf(src.id) }
     var scene by remember { mutableIntStateOf(min(Native.MAX_SCENES - 1, s + 1)) }
-    AlertDialog(onDismissRequest = { ui.dialog = null }, title = { Text(if (copy) L("Копировать клип в…", "Copy clip to…") else L("Переместить клип в…", "Move clip to…")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 380.dp)) {
-                Text(L("Дорожка", "Track"), fontSize = 11.sp)
-                Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
-                    for (t in targets) Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(tid == t.id, { tid = t.id }); Text(t.name, fontSize = 13.sp) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(L("Сцена", "Scene"), fontSize = 11.sp)
-                    TextButton(onClick = { scene = max(0, scene - 1) }) { Text("−", fontSize = 18.sp) }
-                    Text("${scene + 1}", fontSize = 16.sp)
-                    TextButton(onClick = { scene = min(Native.MAX_SCENES - 1, scene + 1) }) { Text("+", fontSize = 18.sp) }
-                    val d = ui.track(tid)?.clips?.getOrNull(scene)
-                    if (d != null && !d.empty) Text(L("слот занят: клип будет заменён", "slot is taken: the clip will be replaced"), fontSize = 10.sp)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { val t2 = ui.track(tid); if (t2 != null) ui.transferClip(src, s, t2, scene, copy); ui.dialog = null }) { Text(if (copy) L("Копировать", "Copy") else L("Переместить", "Move")) } },
-        dismissButton = { TextButton(onClick = { ui.dialog = null }) { Text(L("Отмена", "Cancel")) } })
+    LiveDialog(if (copy) L("Копировать клип в…", "Copy clip to…") else L("Переместить клип в…", "Move clip to…"), { ui.dialog = null }, width = 340.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.dialog = null }
+        Btn(if (copy) L("Копировать", "Copy") else L("Переместить", "Move"), true, Modifier.width(86.dp).height(26.dp), Pal.orange) {
+            val t2 = ui.track(tid); if (t2 != null) ui.transferClip(src, s, t2, scene, copy); ui.dialog = null
+        }
+    }) {
+        Text(L("Дорожка", "Track"), fontSize = 10.sp, color = Pal.dim)
+        Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (t in targets) Btn(t.name, tid == t.id, Modifier.fillMaxWidth().height(24.dp), Pal.orange) { tid = t.id }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(L("Сцена", "Scene"), fontSize = 10.sp, color = Pal.dim)
+            Btn("−", false, Modifier.width(28.dp).height(24.dp)) { scene = max(0, scene - 1) }
+            Text("${scene + 1}", fontSize = 13.sp, color = Pal.text)
+            Btn("+", false, Modifier.width(28.dp).height(24.dp)) { scene = min(Native.MAX_SCENES - 1, scene + 1) }
+            val d = ui.track(tid)?.clips?.getOrNull(scene)
+            if (d != null && !d.empty) Text(L("слот занят: заменится", "slot taken: will replace"), fontSize = 10.sp, color = Pal.orange)
+        }
+    }
 }
 
 private fun min(a: Int, b: Int) = if (a < b) a else b

@@ -117,10 +117,60 @@ fun DetailStrip(ui: UiState) {
         Box(Modifier.fillMaxWidth().height(10.dp).background(Pal.panel2).pointerInput(Unit) {
             detectVerticalDragGestures { ch, dy -> ch.consume(); LiveUi.detailFrac = (LiveUi.detailFrac - dy / (screenH * density)).coerceIn(0.22f, 0.8f) }
         }, contentAlignment = Alignment.Center) { Box(Modifier.width(44.dp).height(3.dp).background(Pal.dim, RoundedCornerShape(2.dp))) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (LiveUi.detailMode == 0) ClipWarpView(ui)
-            else if (LiveUi.detailMode == 2) MixerView(ui)
-            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp)) { DeviceOrBus(ui, t) }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            // Левая панель Info View в стиле Ableton Live 11
+            if (Help.infoOpen) {
+                Column(
+                    Modifier.width(214.dp).fillMaxHeight().background(Pal.panel2).padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Info View", fontSize = 10.sp, color = Pal.dim, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Pal.btn).clickable { Help.infoOpen = false },
+                            contentAlignment = Alignment.Center
+                        ) { Text("◂", fontSize = 9.sp, color = Pal.text) }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+                    val defTitle = when {
+                        t != null && LiveUi.detailMode == 1 -> t.name
+                        t != null -> "${t.name} · Clip"
+                        else -> "TreeDAW"
+                    }
+                    val defDesc = L(
+                        "Наведите курсор на любую кнопку, ручку или переключатель, чтобы увидеть подробную подсказку.",
+                        "Hover over any button, knob or control to see its description here."
+                    )
+                    Text(
+                        Help.hoverTitle ?: defTitle,
+                        fontSize = 11.sp,
+                        color = if (Help.hoverTitle != null) Pal.orange else Pal.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text(
+                            Help.hoverDesc ?: defDesc,
+                            fontSize = 10.sp,
+                            color = Pal.text.copy(alpha = 0.88f),
+                            lineHeight = 13.sp
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.width(18.dp).fillMaxHeight().background(Pal.panel2).clickable { Help.infoOpen = true }.padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("▸", fontSize = 10.sp, color = Pal.orange)
+                }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.line))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                if (LiveUi.detailMode == 0) ClipWarpView(ui)
+                else if (LiveUi.detailMode == 2) MixerView(ui)
+                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp)) { DeviceOrBus(ui, t) }
+            }
         }
         // нижняя строка: Info слева, переключатель Clip / Device и разворот справа
         Row(Modifier.fillMaxWidth().height(34.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

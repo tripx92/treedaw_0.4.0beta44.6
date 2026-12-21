@@ -117,28 +117,26 @@ fun MidiDialog(ui: UiState) {
     var scope by remember { mutableIntStateOf(0) }
     val obj = if (scope == 0) (sel?.id ?: -1) else 0
     val names = listOf("Track", "Return A", "Return B", "Master")
-    AlertDialog(onDismissRequest = { Native.midiLearn(0); ui.dialog = null }, title = { Text("MIDI") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 420.dp)) {
-                Text(if (m.devices.isEmpty()) L("Устройств нет. Подключите USB-клавиатуру (через OTG) или спарьте Bluetooth MIDI в системных настройках.", "No devices. Plug in a USB keyboard (OTG) or pair a Bluetooth MIDI device in system settings.")
-                     else L("Устройства: ", "Devices: ") + m.devices.joinToString(", "), fontSize = 11.sp)
-                Text(L("Ноты → ", "Notes → ") + (sel?.takeIf { it.isInst }?.name ?: ui.tracks.firstOrNull { it.isInst }?.name ?: "-") + (if (m.lastCc >= 0) "   CC ${m.lastCc}" else ""), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { names.forEachIndexed { i, n -> FilterChip(scope == i, { scope = i }, { Text(n, fontSize = 11.sp) }) } }
-                if (m.learnId != 0) Text(L("Покрутите ручку на контроллере…", "Move a knob on your controller…"), fontSize = 12.sp)
-                if (obj < 0) Text(L("Выберите дорожку в Session", "Select a track in Session"), fontSize = 11.sp)
-                else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
-                    for (i in 0 until Native.paramCount(scope)) {
-                        val id = Native.paramId(scope, obj, Native.paramIdx(scope, i)); val b = m.bindingFor(id)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(Native.paramName(scope, i), Modifier.weight(1f), fontSize = 12.sp, maxLines = 1)
-                            Text(if (b != null) "CC${b.second}" + (if (b.first < 16) " ch${b.first + 1}" else "") else "-", fontSize = 11.sp, modifier = Modifier.width(78.dp))
-                            TextButton(onClick = { m.learn(id) }) { Text(if (m.learnId == id) "…" else "Learn", fontSize = 11.sp) }
-                            TextButton(onClick = { m.unbind(id) }, enabled = b != null) { Text("×", fontSize = 13.sp) }
-                        }
-                    }
+    LiveDialog("MIDI Learn & Devices", { Native.midiLearn(0); ui.dialog = null }, accent = Pal.blue, width = 390.dp, actions = {
+        Btn(L("Сбросить всё", "Clear all"), false, Modifier.width(86.dp).height(26.dp), Pal.red) { m.clearAll() }
+        Btn("OK", true, Modifier.width(64.dp).height(26.dp), Pal.orange) { Native.midiLearn(0); ui.dialog = null }
+    }) {
+        Text(if (m.devices.isEmpty()) L("Устройств нет. Подключите USB-клавиатуру (через OTG) или спарьте Bluetooth MIDI.", "No devices. Plug in a USB keyboard (OTG) or pair a Bluetooth MIDI device.")
+             else L("Устройства: ", "Devices: ") + m.devices.joinToString(", "), fontSize = 10.sp, color = Pal.dim)
+        Text(L("Ноты → ", "Notes → ") + (sel?.takeIf { it.isInst }?.name ?: ui.tracks.firstOrNull { it.isInst }?.name ?: "-") + (if (m.lastCc >= 0) "   CC ${m.lastCc}" else ""), fontSize = 10.sp, color = Pal.text)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { names.forEachIndexed { i, n -> Btn(n, scope == i, Modifier.weight(1f).height(24.dp)) { scope = i } } }
+        if (m.learnId != 0) Text(L("Покрутите ручку на контроллере…", "Move a knob on your controller…"), fontSize = 11.sp, color = Pal.orange)
+        if (obj < 0) Text(L("Выберите дорожку в Session", "Select a track in Session"), fontSize = 10.sp, color = Pal.dim)
+        else Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (i in 0 until Native.paramCount(scope)) {
+                val id = Native.paramId(scope, obj, Native.paramIdx(scope, i)); val b = m.bindingFor(id)
+                Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(Native.paramName(scope, i), Modifier.weight(1f), fontSize = 11.sp, color = Pal.text, maxLines = 1)
+                    Text(if (b != null) "CC${b.second}" + (if (b.first < 16) " ch${b.first + 1}" else "") else "-", fontSize = 10.sp, color = Pal.dim, modifier = Modifier.width(68.dp))
+                    Btn(if (m.learnId == id) "…" else "Learn", m.learnId == id, Modifier.width(48.dp).height(22.dp), Pal.orange) { m.learn(id) }
+                    Btn("×", false, Modifier.width(24.dp).height(22.dp), Pal.red) { if (b != null) m.unbind(id) }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { Native.midiLearn(0); ui.dialog = null }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = { m.clearAll() }) { Text(L("Сбросить всё", "Clear all")) } })
+        }
+    }
 }

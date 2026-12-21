@@ -42,6 +42,7 @@ import kotlin.math.min
 fun Btn(text: String, on: Boolean, modifier: Modifier = Modifier, onColor: Color = Pal.orange, offColor: Color = Pal.btn, onClick: () -> Unit) {
     val hov = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by hov.collectIsHoveredAsState()
+    LaunchedEffect(hovered, text) { if (hovered) Help.hover(text) else Help.clearHover(text) }
     val base = if (on) onColor else offColor
     Box(modifier.pointerHoverIcon(Cursors.hand).clip(RoundedCornerShape(2.dp)).background(if (hovered) androidx.compose.ui.graphics.lerp(base, Color.White, 0.18f) else base).hoverable(hov).clickable { if (Help.on && text != "?") Help.show(Help.describe(text)) else onClick() }, contentAlignment = Alignment.Center) {
         Text(text, fontSize = 10.sp, color = if (on) Color.Black else Pal.text, maxLines = 1, overflow = TextOverflow.Clip)
@@ -51,9 +52,16 @@ fun Btn(text: String, on: Boolean, modifier: Modifier = Modifier, onColor: Color
 @Composable
 fun Chooser(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, color: Color = Pal.btn) {
     var open by remember { mutableStateOf(false) }
+    val hov = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hov.collectIsHoveredAsState()
+    val curText = options.getOrElse(selected) { "-" }
+    LaunchedEffect(hovered, curText) {
+        if (hovered) Help.hover(curText, L("Выбор режима или пресета: «$curText». Нажмите, чтобы открыть список.", "Selector: "$curText". Click to open dropdown list."))
+        else Help.clearHover(curText)
+    }
     Box(modifier) {
-        Box(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(2.dp)).background(color).clickable { open = true }.padding(horizontal = 5.dp), contentAlignment = Alignment.CenterStart) {
-            Text(options.getOrElse(selected) { "-" }, fontSize = 10.sp, color = Pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 10.dp))
+        Box(Modifier.fillMaxWidth().height(22.dp).pointerHoverIcon(Cursors.hand).clip(RoundedCornerShape(2.dp)).background(if (hovered) androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f) else color).hoverable(hov).clickable { open = true }.padding(horizontal = 5.dp), contentAlignment = Alignment.CenterStart) {
+            Text(curText, fontSize = 10.sp, color = Pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 10.dp))
             Text("\u25BE", fontSize = 9.sp, color = Pal.dim, modifier = Modifier.align(Alignment.CenterEnd))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -95,28 +103,68 @@ class NumEdit(val value: Float, val lo: Float, val hi: Float, val unit: String =
 private fun fmtNum(v: Float, d: Int): String = String.format(java.util.Locale.US, "%.${d}f", v)
 private fun fmtStep(v: Float): String = if (v >= 1f && v == v.toInt().toFloat()) v.toInt().toString() else String.format(java.util.Locale.US, "%.3f", v).trimEnd('0').trimEnd('.')
 
+/** Компактное плоское модальное окно в едином стиле Ableton Live 11 (замена стандартному Material AlertDialog). */
+@Composable
+fun LiveDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    accent: Color = Pal.orange,
+    width: androidx.compose.ui.unit.Dp = 360.dp,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = width).fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(Pal.panel)
+                .border(1.dp, Pal.line, RoundedCornerShape(4.dp))
+        ) {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(accent))
+            Row(
+                Modifier.fillMaxWidth().background(Pal.panel2).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(title, fontSize = 12.sp, color = Pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Btn("✕", false, Modifier.size(20.dp)) { onDismiss() }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+            Row(
+                Modifier.fillMaxWidth().background(Pal.panel2).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions
+            )
+        }
+    }
+}
+
 @Composable
 fun NumEditDialog(title: String, e: NumEdit, onClose: () -> Unit) {
     var txt by remember { mutableStateOf(fmtNum(e.value, e.decimals)) }
     var cur by remember { mutableFloatStateOf(e.value) }
     fun apply(v: Float) { val c = v.coerceIn(e.lo, e.hi); cur = c; txt = fmtNum(c, e.decimals); e.onValue(c) }
-    AlertDialog(onDismissRequest = onClose, title = { Text(title, fontSize = 15.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(txt, { txt = it }, singleLine = true, textStyle = TextStyle(fontSize = 18.sp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    label = { Text("${fmtNum(e.lo, e.decimals)} … ${fmtNum(e.hi, e.decimals)} ${e.unit}", fontSize = 11.sp) })
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((label, d) in listOf("−" + fmtStep(e.step) to -e.step, "−" + fmtStep(e.fine) to -e.fine, "+" + fmtStep(e.fine) to e.fine, "+" + fmtStep(e.step) to e.step))
-                        OutlinedButton({ apply(cur + d) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.weight(1f).height(40.dp)) { Text(label, fontSize = 12.sp) }
-                }
-                if (e.extra.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((label, f) in e.extra) OutlinedButton({ apply(f(cur)) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.weight(1f).height(40.dp)) { Text(label, fontSize = 13.sp) }
-                }
-            }
-        },
-        confirmButton = { TextButton({ txt.replace(',', '.').trim().toFloatOrNull()?.let { apply(it) }; onClose() }) { Text("OK") } },
-        dismissButton = { TextButton(onClose) { Text(L("Закрыть", "Close")) } })
+    LiveDialog(title, onClose, width = 310.dp, actions = {
+        Btn(L("Закрыть", "Close"), false, Modifier.width(68.dp).height(26.dp)) { onClose() }
+        Btn("OK", true, Modifier.width(58.dp).height(26.dp), Pal.orange) { txt.replace(',', '.').trim().toFloatOrNull()?.let { apply(it) }; onClose() }
+    }) {
+        Text("${fmtNum(e.lo, e.decimals)} … ${fmtNum(e.hi, e.decimals)} ${e.unit}", fontSize = 10.sp, color = Pal.dim)
+        Box(Modifier.fillMaxWidth().height(32.dp).background(Pal.bg, RoundedCornerShape(3.dp)).border(1.dp, Pal.orange, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+            androidx.compose.foundation.text.BasicTextField(txt, { txt = it }, singleLine = true, textStyle = TextStyle(color = Pal.text, fontSize = 15.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.orange), modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((label, d) in listOf("−" + fmtStep(e.step) to -e.step, "−" + fmtStep(e.fine) to -e.fine, "+" + fmtStep(e.fine) to e.fine, "+" + fmtStep(e.step) to e.step))
+                Btn(label, false, Modifier.weight(1f).height(28.dp)) { apply(cur + d) }
+        }
+        if (e.extra.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((label, f) in e.extra) Btn(label, false, Modifier.weight(1f).height(28.dp), Pal.blue) { apply(f(cur)) }
+        }
+    }
 }
 
 @Composable
@@ -190,7 +238,7 @@ fun VFader(value: Float, onChange: (Float) -> Unit, ui: UiState, meterIdx: Int, 
 
 fun faderDb(v: Float): String {
     val db = if (v <= 0.002f) -90f else if (v >= 0.85f) (v - 0.85f) / 0.15f * 6f else 60f * (v / 0.85f - 1f)
-    return if (db <= -60f) "-inf" else String.format("%.1f", db)
+    return if (db <= -60f) "-inf" else String.format(java.util.Locale.US, "%.2f", db)
 }
 
 
@@ -202,7 +250,7 @@ fun volEdit(v: Float, set: (Float) -> Unit) = NumEdit(faderDbValue(v), -60f, 6f,
     listOf("0 dB" to { 0f }, "−6 dB" to { -6f }, "−12 dB" to { -12f }, "−inf" to { -60f })) { db -> set(dbToFader(db)) }
 fun panText(p: Float): String { val r = Math.round(p * 100f); return if (r == 0) "C" else if (r < 0) "L${-r}%" else "R$r%" }
 fun panEdit(p: Float, set: (Float) -> Unit) = NumEdit(p * 100f, -100f, 100f, "%", 0, 10f, 1f, listOf("Center" to { 0f })) { v -> set(v / 100f) }
-fun pctText(v: Float) = String.format(java.util.Locale.US, "%.0f%%", v * 100f)
+fun pctText(v: Float) = String.format(java.util.Locale.US, "%.0f %%", v * 100f)
 fun pctEditOf(v: Float, set: (Float) -> Unit) = NumEdit(v * 100f, 0f, 100f, "%", 0, 10f, 1f,
     listOf("0%" to { 0f }, "25%" to { 25f }, "50%" to { 50f }, "100%" to { 100f })) { x -> set(x / 100f) }
 

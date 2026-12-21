@@ -9,6 +9,9 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -77,7 +80,13 @@ fun Knob(label: String, value: Float, text: String, color: Color, onChange: (Flo
     if (open) NumEditDialog(label, ed) { open = false }
     val v by rememberUpdatedState(value); val chg by rememberUpdatedState(onChange); val bnd by rememberUpdatedState(onBind); val bd by rememberUpdatedState(bindDepth)
     val binding = bindColor != null
-    Column(modifier.width(knob + 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val hov = remember { MutableInteractionSource() }
+    val hovered by hov.collectIsHoveredAsState()
+    LaunchedEffect(hovered, label, text) {
+        if (hovered) Help.hover("$label ($text)", L("Параметр «$label»: текущее значение $text. Тяните вверх/вниз или крутите колесо (Shift — точно, двойной клик — сброс, ПКМ — ввод числа).", "Parameter "$label": current value $text. Drag up/down or scroll wheel (Shift for fine, double-click to reset, right-click to type)."))
+        else Help.clearHover("$label ($text)")
+    }
+    Column(modifier.width(knob + 10.dp).hoverable(hov), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(knob)
             .mouseButtons(ctrlClick = true,
                 onSecondary = { if (!binding) open = true },   // ПКМ или Ctrl+клик: ввод точного числа
@@ -172,7 +181,7 @@ internal fun fxText(type: Int, i: Int, v: Float): String {
     stageFxText(type, i, v)?.let { return it }
     val m = pmap(type, i)
     if (m != null) { val x = pmapVal(m, v); return if (m.unit == "Hz" && x >= 1000f) String.format(us, "%.2fk", x / 1000f) else String.format(us, "%.${m.dec}f", x) + (if (m.unit == "Hz") "" else " ${m.unit}") }
-    return String.format(us, "%.0f%%", v * 100f)
+    return String.format(us, "%.0f %%", v * 100f)
 }
 internal fun fxEdit(type: Int, i: Int, v: Float, set: (Float) -> Unit): NumEdit {
     if (type == 1 && i == 1) { val r = 1f + v * v * 19f; return NumEdit(r, 1f, 20f, ":1", 1, 1f, 0.1f) { x -> set(sqrt(((x - 1f) / 19f).coerceIn(0f, 1f))) } }
@@ -417,16 +426,26 @@ private fun InstCard(ui: UiState, t: TrackUi) {
 @Composable
 private fun TrackCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
-    DeviceCard("TRACK", Pal.green, Modifier.width(262.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Knob("Volume", c[3], faderDb(c[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, edit = volEdit(c[3]) { ui.setTrack(t, Native.T_VOL, it) },
-                mods = ui.modsOn(t, 1, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 1, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 1, 0, 0, d) })
-            Knob("Pan", (c[4] + 1f) / 2f, String.format(java.util.Locale.US, "%+.0f", c[4] * 50f), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true,
-                mods = ui.modsOn(t, 2, 0, 0, 0.5f), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 2, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 2, 0, 0, d) })
-            Knob("Send A", c[5], "${(c[5] * 100f).roundToInt()}%", Pal.green, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f,
-                mods = ui.modsOn(t, 3, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 3, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 3, 0, 0, d) })
-            Knob("Send B", c[6], "${(c[6] * 100f).roundToInt()}%", Pal.green, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f,
-                mods = ui.modsOn(t, 4, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 4, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 4, 0, 0, d) })
+    DeviceCard("TRACK", Pal.green, Modifier.width(276.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f).background(Pal.bg.copy(alpha = 0.45f), RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Output", fontSize = 9.sp, color = Pal.dim)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Knob("Volume", c[3], faderDb(c[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, edit = volEdit(c[3]) { ui.setTrack(t, Native.T_VOL, it) },
+                        mods = ui.modsOn(t, 1, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 1, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 1, 0, 0, d) }, knob = 44.dp)
+                    Knob("Pan", (c[4] + 1f) / 2f, panText(c[4]), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true,
+                        mods = ui.modsOn(t, 2, 0, 0, 0.5f), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 2, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 2, 0, 0, d) }, knob = 44.dp)
+                }
+            }
+            Column(Modifier.weight(1f).background(Pal.bg.copy(alpha = 0.45f), RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Sends", fontSize = 9.sp, color = Pal.dim)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Knob("Send A", c[5], "${(c[5] * 100f).roundToInt()} %", Pal.green, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f,
+                        mods = ui.modsOn(t, 3, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 3, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 3, 0, 0, d) }, knob = 44.dp)
+                    Knob("Send B", c[6], "${(c[6] * 100f).roundToInt()} %", Pal.green, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f,
+                        mods = ui.modsOn(t, 4, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 4, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 4, 0, 0, d) }, knob = 44.dp)
+                }
+            }
         }
         Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PrePostBtn(ui, t, 0, Modifier.weight(1f).fillMaxHeight()); PrePostBtn(ui, t, 1, Modifier.weight(1f).fillMaxHeight())
@@ -541,20 +560,49 @@ private fun ModStrip(ui: UiState, t: TrackUi) {
     }
 }
 
-/** Горизонтальная стойка: [Инструмент] -> [Track] -> [FX 1] -> [FX 2] -> [FX 3] -> [FX 4], сверху модуляторы. Ручки с цветными дугами модуляции. */
+@Composable
+private fun DropDeviceZone(title: String, hint: String, accent: Color, options: List<String>, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val hov = remember { MutableInteractionSource() }
+    val hovered by hov.collectIsHoveredAsState()
+    LaunchedEffect(hovered, title) { if (hovered) Help.hover(title, hint) else Help.clearHover(title) }
+    Column(
+        modifier.width(196.dp).heightIn(min = 132.dp)
+            .background(Pal.panel2.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+            .border(1.dp, if (hovered) accent else Pal.line, RoundedCornerShape(3.dp))
+            .hoverable(hov).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+    ) {
+        Text(title, color = Pal.dim, fontSize = 11.sp, maxLines = 1)
+        Chooser(options, 0, { if (it > 0) onPick(it - 1) }, Modifier.width(146.dp), Pal.btn)
+    }
+}
+
+/** Горизонтальная стойка: [Инструмент] -> [FX 1..4] -> [Track], сверху модуляторы. */
 @Composable
 fun DeviceRack(ui: UiState, t: TrackUi) {
+    val c = t.cfg
+    val activeFx = (0 until 4).filter { c[17 + it].toInt() >= 0 }
+    val firstFreeFx = (0 until 4).firstOrNull { c[17 + it].toInt() < 0 }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModStrip(ui, t)
         Text("DEVICE RACK", color = Pal.orange, fontSize = 10.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Top) {
             if (t.isInst) {
-                if (t.instType != 4) { HarmonyEngineCard(ui, t); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
-                InstCard(ui, t)
-                if (t.instType == 8) { Text("+", color = Pal.dim, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically)); PureSubExtCard(ui, t, null) }
+                if (t.instType < 0) {
+                    DropDeviceZone("Drop Instrument Here", L("Выберите синтезатор или сэмплер для этой MIDI-дорожки.", "Pick a synthesizer or sampler for this MIDI track."), Pal.orange, listOf(L("+ Выбрать инструмент…", "+ Select Instrument…")) + Names.inst, { ui.setInstType(t, it) })
+                } else {
+                    if (t.instType != 4) { HarmonyEngineCard(ui, t); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                    InstCard(ui, t)
+                    if (t.instType == 8) { Text("+", color = Pal.dim, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically)); PureSubExtCard(ui, t, null) }
+                }
                 Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
             }
-            for (slot in 0 until 4) { FxCard(ui, t, slot); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+            for (slot in activeFx) { FxCard(ui, t, slot); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+            if (firstFreeFx != null) {
+                DropDeviceZone("Drop Audio Effects Here", L("Добавить аудиоэффект в цепочку обработки (слот ${firstFreeFx + 1} из 4).", "Add an audio effect to the track chain (slot ${firstFreeFx + 1} of 4)."), Pal.yellow, listOf(L("+ Добавить эффект…", "+ Add Audio Effect…")) + Names.fx, { ui.setFxType(t, firstFreeFx, it) })
+                Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
+            }
             TrackCard(ui, t)
         }
     }

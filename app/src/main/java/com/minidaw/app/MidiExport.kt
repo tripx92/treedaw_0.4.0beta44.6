@@ -87,67 +87,62 @@ suspend fun UiState.writeMidi(name: String, pack: MidiPack): Boolean = withConte
 @Composable
 fun MidiExportDialog(ui: UiState) {
     var name by remember { mutableStateOf("TreeDAW") }
-    var src by remember { mutableIntStateOf(if (ui.arr.places.isNotEmpty()) 0 else 1) }   // 0 Arrangement, 1 Session
+    var src by remember { mutableIntStateOf(if (ui.arr.places.isNotEmpty()) 0 else 1) }
     var range by remember { mutableStateOf(false) }
     val nMidi = ui.tracks.count { it.isInst }
-    AlertDialog(onDismissRequest = { ui.dialog = null }, title = { Text(L("Экспорт MIDI (.mid, Type 1)", "Export MIDI (.mid, Type 1)")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(L("Имя файла", "File name")) }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(src == 0, { src = 0 }, { Text("Arrangement") }); FilterChip(src == 1, { src = 1 }, { Text(L("Session (сцены подряд)", "Session (scenes in order)")) })
-                }
-                if (src == 0) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(range, { range = it }); Text(L("Только диапазон ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}", "Selected range only ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}"), fontSize = 12.sp)
-                }
-                Text(L("$nMidi MIDI-дорожек, темп ${"%.1f".format(ui.bpm)} BPM, размер 4/4. Один файл, по дорожке на трек, с именами.",
-                    "$nMidi MIDI tracks, ${"%.1f".format(ui.bpm)} BPM, 4/4. One file, one MIDI track per project track, named."), fontSize = 11.sp)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val pack = ui.collectMidi(src == 0, range); ui.dialog = null
-                if (pack.count == 0) { ui.message = L("Нет MIDI-нот для экспорта", "No MIDI notes to export") }
-                else ui.scope.launch { val ok = ui.writeMidi(name.ifBlank { "TreeDAW" }, pack); ui.message = if (ok) L("Сохранено: Music/MiniDAW/$name.mid (${pack.count} нот)", "Saved: Music/MiniDAW/$name.mid (${pack.count} notes)") else L("Не удалось сохранить .mid", "Could not save .mid") }
-            }, enabled = nMidi > 0) { Text(L("Экспорт", "Export")) }
-        },
-        dismissButton = { TextButton(onClick = { ui.dialog = null }) { Text(L("Отмена", "Cancel")) } })
+    LiveDialog(L("Экспорт MIDI (.mid, Type 1)", "Export MIDI (.mid, Type 1)"), { ui.dialog = null }, width = 370.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.dialog = null }
+        Btn(L("Экспорт", "Export"), nMidi > 0, Modifier.width(74.dp).height(26.dp), Pal.orange) {
+            if (nMidi <= 0) return@Btn
+            val pack = ui.collectMidi(src == 0, range); ui.dialog = null
+            if (pack.count == 0) { ui.message = L("Нет MIDI-нот для экспорта", "No MIDI notes to export") }
+            else ui.scope.launch { val ok = ui.writeMidi(name.ifBlank { "TreeDAW" }, pack); ui.message = if (ok) L("Сохранено: Music/MiniDAW/$name.mid (${pack.count} нот)", "Saved: Music/MiniDAW/$name.mid (${pack.count} notes)") else L("Не удалось сохранить .mid", "Could not save .mid") }
+        }
+    }) {
+        Text(L("Имя файла", "File name"), fontSize = 9.sp, color = Pal.dim)
+        Box(Modifier.fillMaxWidth().height(28.dp).background(Pal.bg, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).border(1.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).padding(horizontal = 7.dp), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+            androidx.compose.foundation.text.BasicTextField(name, { name = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Pal.text, fontSize = 12.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.orange), modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn("Arrangement", src == 0, Modifier.weight(1f).height(24.dp)) { src = 0 }
+            Btn(L("Session (сцены подряд)", "Session (scenes in order)"), src == 1, Modifier.weight(1.3f).height(24.dp)) { src = 1 }
+        }
+        if (src == 0) Btn(L("Только диапазон ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}", "Selected range only ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}"), range, Modifier.fillMaxWidth().height(24.dp), Pal.blue) { range = !range }
+        Text(L("$nMidi MIDI-дорожек, темп ${"%.1f".format(ui.bpm)} BPM, размер 4/4. Один файл, по дорожке на трек, с именами.", "$nMidi MIDI tracks, ${"%.1f".format(ui.bpm)} BPM, 4/4. One file, one MIDI track per project track, named."), fontSize = 10.sp, color = Pal.dim)
+    }
 }
 
-/** Quick Stems Bundle: все активные дорожки (и при желании микс) одним действием в папку Music/MiniDAW/<проект>_<дата>/NN_имя.wav. */
 @Composable
 fun StemsBundleDialog(ui: UiState) {
     var bits by remember { mutableIntStateOf(24) }
     var useArr by remember { mutableStateOf(ui.arr.places.isNotEmpty()) }
     var withMix by remember { mutableStateOf(true) }
-    val active = ui.tracks.filter { !it.isGroup && it.cfg[7] > 0.5f && (if (useArr) ui.arr.places.any { p -> p.track == it.id } else it.clips.any { c -> !c.empty }) }
+    val active = ui.tracks.filter { !it.isGroup && it.cfg > 0.5f && (if (useArr) ui.arr.places.any { p -> p.track == it.id } else it.clips.any { c -> !c.empty }) }
     val sceneLen = ui.tracks.filter { !it.isGroup }.maxOfOrNull { it.clips.getOrNull(ui.selScene.coerceAtLeast(0))?.lenBeats ?: 0f } ?: 0f
     val beats = if (useArr) max(1f, ui.arr.selEnd - ui.arr.selStart) else max(1f, sceneLen)
-    AlertDialog(onDismissRequest = { ui.dialog = null }, title = { Text("Quick Stems Bundle") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(useArr, { useArr = true }, { Text("Arrangement ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}") })
-                    FilterChip(!useArr, { useArr = false }, { Text("Scene ${ui.selScene + 1}") })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (b in intArrayOf(16, 24, 32)) FilterChip(bits == b, { bits = b }, { Text(if (b == 32) "32f" else "$b-bit") }) }
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(withMix, { withMix = it }); Text(L("Добавить микс 00_Mix", "Include 00_Mix master"), fontSize = 12.sp) }
-                Text(L("${active.size} активных дорожек, ${"%.1f".format(beats)} долей. Папка создаётся автоматически.", "${active.size} active tracks, ${"%.1f".format(beats)} beats. The folder is created automatically."), fontSize = 11.sp)
+    LiveDialog("Quick Stems Bundle", { ui.dialog = null }, width = 370.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.dialog = null }
+        Btn(L("Экспорт", "Export"), active.isNotEmpty(), Modifier.width(74.dp).height(26.dp), Pal.orange) {
+            if (active.isEmpty()) return@Btn
+            ui.dialog = null; ui.busy = true
+            val folder = "TreeDAW_" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+            ui.scope.launch {
+                var ok = 0; val start = if (useArr) -2 else ui.selScene.coerceAtLeast(0)
+                if (useArr) ui.arrPush()
+                fun prep() { if (useArr) Native.setArrExportStart(ui.arr.selStart.toDouble()) }
+                if (withMix) { prep(); if (ui.exportFile("00_Mix", bits, 0, 0, start, beats.toDouble(), 2.0, false, false, true, false, folder) >= 0) ok++ }
+                for ((i, t) in active.withIndex()) { prep(); if (ui.exportFile("%02d_%s".format(i + 1, t.name), bits, 1, t.id, start, beats.toDouble(), 2.0, false, true, true, false, folder) >= 0) ok++ }
+                ui.busy = false; ui.message = L("Бандл: $ok файл(ов) в Music/MiniDAW/$folder", "Bundle: $ok file(s) in Music/MiniDAW/$folder")
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                ui.dialog = null; ui.busy = true
-                val folder = "TreeDAW_" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                ui.scope.launch {
-                    var ok = 0; val start = if (useArr) -2 else ui.selScene.coerceAtLeast(0)
-                    if (useArr) ui.arrPush()
-                    fun prep() { if (useArr) Native.setArrExportStart(ui.arr.selStart.toDouble()) }
-                    if (withMix) { prep(); if (ui.exportFile("00_Mix", bits, 0, 0, start, beats.toDouble(), 2.0, false, false, true, false, folder) >= 0) ok++ }
-                    for ((i, t) in active.withIndex()) { prep(); if (ui.exportFile("%02d_%s".format(i + 1, t.name), bits, 1, t.id, start, beats.toDouble(), 2.0, false, true, true, false, folder) >= 0) ok++ }
-                    ui.busy = false; ui.message = L("Бандл: $ok файл(ов) в Music/MiniDAW/$folder", "Bundle: $ok file(s) in Music/MiniDAW/$folder")
-                }
-            }, enabled = active.isNotEmpty()) { Text(L("Экспорт", "Export")) }
-        },
-        dismissButton = { TextButton(onClick = { ui.dialog = null }) { Text(L("Отмена", "Cancel")) } })
+        }
+    }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn("Arrangement ${"%.1f".format(ui.arr.selStart)}–${"%.1f".format(ui.arr.selEnd)}", useArr, Modifier.weight(1.3f).height(24.dp)) { useArr = true }
+            Btn("Scene ${ui.selScene + 1}", !useArr, Modifier.weight(1f).height(24.dp)) { useArr = false }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { for (b in intArrayOf(16, 24, 32)) Btn(if (b == 32) "32f" else "$b-bit", bits == b, Modifier.weight(1f).height(24.dp)) { bits = b } }
+        Btn(L("Добавить микс 00_Mix", "Include 00_Mix master"), withMix, Modifier.fillMaxWidth().height(24.dp), Pal.blue) { withMix = !withMix }
+        Text(L("${active.size} активных дорожек, ${"%.1f".format(beats)} долей. Папка создаётся автоматически.", "${active.size} active tracks, ${"%.1f".format(beats)} beats. The folder is created automatically."), fontSize = 10.sp, color = Pal.dim)
+    }
 }

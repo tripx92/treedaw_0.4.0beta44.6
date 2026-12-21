@@ -110,40 +110,46 @@ fun FreezeDialog(ui: UiState) {
     var dry by remember(req.toList()) { mutableStateOf(false) }
     val close = { ui.freezeDlg = null }
     if (t.frozen || t.frozenBy >= 0) {
-        AlertDialog(onDismissRequest = { close() }, title = { Text(L("Заморожено: ${t.name}", "Frozen: ${t.name}")) },
-            text = { Text(L("Unfreeze возвращает инструмент, эффекты и MIDI. Flatten оставляет только аудио (без возврата).", "Unfreeze restores the instrument, effects and MIDI. Flatten keeps only the audio (no way back).")) },
-            confirmButton = { TextButton({ ui.unfreeze(t); close() }) { Text("Unfreeze") } },
-            dismissButton = { Row { TextButton({ ui.flattenFrozen(t); close() }) { Text("Flatten") }; TextButton({ close() }) { Text(L("Закрыть", "Close")) } } })
+        LiveDialog(L("Заморожено: ${t.name}", "Frozen: ${t.name}"), close, accent = Pal.blue, width = 340.dp, actions = {
+            Btn(L("Закрыть", "Close"), false, Modifier.width(68.dp).height(26.dp)) { close() }
+            Btn("Flatten", false, Modifier.width(68.dp).height(26.dp), Pal.yellow) { ui.flattenFrozen(t); close() }
+            Btn("Unfreeze", true, Modifier.width(74.dp).height(26.dp), Pal.blue) { ui.unfreeze(t); close() }
+        }) {
+            Text(L("Unfreeze возвращает инструмент, эффекты и MIDI. Flatten оставляет только аудио (без возврата).", "Unfreeze restores the instrument, effects and MIDI. Flatten keeps only the audio (no way back)."), fontSize = 11.sp, color = Pal.text)
+        }
         return
     }
     val inPlaceFlatten = flatten && !t.isGroup && (t.type == 0 || scopeTrack)
-    AlertDialog(onDismissRequest = { close() }, title = { Text("Freeze / Flatten / Bounce — ${t.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (clipScene >= 0) { Text(L("Что рендерить", "What to render"), fontSize = 11.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(!scopeTrack, { scopeTrack = false }, { Text(L("Этот клип", "This clip"), fontSize = 11.sp) })
-                        FilterChip(scopeTrack, { scopeTrack = true }, { Text(L("Вся дорожка", "Whole track"), fontSize = 11.sp) }) } }
-                Text(L("Результат", "Result"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(!flatten, { flatten = false }, { Text(L("Freeze (обратимо)", "Freeze (reversible)"), fontSize = 11.sp) })
-                    FilterChip(flatten, { flatten = true }, { Text(L("Flatten (заменить)", "Flatten (replace)"), fontSize = 11.sp) }) }
-                Text(L("Хвост эффектов", "Effect tail"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { tailLabels().forEachIndexed { i, n -> FilterChip(tail == i, { tail = i }, { Text(n, fontSize = 10.sp) }) } }
-                Text(L("Эффекты", "Effects"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(!dry, { dry = false }, { Text(L("Запечь вместе с FX", "Bake with FX"), fontSize = 11.sp) })
-                    FilterChip(dry, { dry = true }, { Text(L("Сухой (FX в обход)", "Dry (FX bypassed)"), fontSize = 11.sp) }) }
-                Text(when {
-                    inPlaceFlatten -> L("Клипы заменятся аудио в этой же дорожке" + (if (t.isInst) "; дорожка станет аудио, инструмент отключится." else "."), "Clips are replaced by audio on this track" + (if (t.isInst) "; the track becomes audio and the instrument is switched off." else "."))
-                    flatten -> L("Создаётся аудио-дорожка" + (if (t.isGroup) ", группа заменяется ею." else " (клип MIDI нельзя заменить на месте - исходник остаётся)."), "An audio track is created" + (if (t.isGroup) " and replaces the group." else " (a single MIDI clip cannot be replaced in place - the original stays)."))
-                    scopeTrack -> L("Создаётся дорожка «❄», исходная замораживается: инструмент и FX не нагружают CPU.", "A ❄ audio track is created and the source is frozen: instrument and FX use no CPU.")
-                    else -> L("Клип рендерится в новую аудио-дорожку, исходная не меняется.", "The clip is rendered to a new audio track; the source is unchanged.")
-                }, color = Pal.dim, fontSize = 10.sp)
+    LiveDialog("Freeze / Flatten — ${t.name}", close, accent = Pal.blue, width = 380.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { close() }
+        Btn(L("Рендер", "Render"), true, Modifier.width(74.dp).height(26.dp), Pal.orange) { ui.freezeRun(t, clipScene, scopeTrack, flatten, tail, dry); close() }
+    }) {
+        if (clipScene >= 0) {
+            Text(L("Что рендерить", "What to render"), fontSize = 10.sp, color = Pal.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Btn(L("Этот клип", "This clip"), !scopeTrack, Modifier.weight(1f).height(24.dp)) { scopeTrack = false }
+                Btn(L("Вся дорожка", "Whole track"), scopeTrack, Modifier.weight(1f).height(24.dp)) { scopeTrack = true }
             }
-        },
-        confirmButton = { TextButton({ ui.freezeRun(t, clipScene, scopeTrack, flatten, tail, dry); close() }) { Text(L("Рендер", "Render")) } },
-        dismissButton = { TextButton({ close() }) { Text(L("Отмена", "Cancel")) } })
+        }
+        Text(L("Результат", "Result"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn(L("Freeze (обратимо)", "Freeze (reversible)"), !flatten, Modifier.weight(1f).height(24.dp), Pal.blue) { flatten = false }
+            Btn(L("Flatten (заменить)", "Flatten (replace)"), flatten, Modifier.weight(1f).height(24.dp), Pal.orange) { flatten = true }
+        }
+        Text(L("Хвост эффектов", "Effect tail"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { tailLabels().forEachIndexed { i, n -> Btn(n, tail == i, Modifier.weight(1f).height(24.dp)) { tail = i } } }
+        Text(L("Эффекты", "Effects"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn(L("Запечь с FX", "Bake with FX"), !dry, Modifier.weight(1f).height(24.dp)) { dry = false }
+            Btn(L("Сухой (FX bypass)", "Dry (FX bypassed)"), dry, Modifier.weight(1f).height(24.dp)) { dry = true }
+        }
+        Text(when {
+            inPlaceFlatten -> L("Клипы заменятся аудио в этой же дорожке" + (if (t.isInst) "; дорожка станет аудио, инструмент отключится." else "."), "Clips are replaced by audio on this track" + (if (t.isInst) "; the track becomes audio and the instrument is switched off." else "."))
+            flatten -> L("Создаётся аудио-дорожка" + (if (t.isGroup) ", группа заменяется ею." else " (клип MIDI нельзя заменить на месте - исходник остаётся)."), "An audio track is created" + (if (t.isGroup) " and replaces the group." else " (a single MIDI clip cannot be replaced in place - the original stays)."))
+            scopeTrack -> L("Создаётся дорожка «❄», исходная замораживается: инструмент и FX не нагружают CPU.", "A ❄ audio track is created and the source is frozen: instrument and FX use no CPU.")
+            else -> L("Клип рендерится в новую аудио-дорожку, исходная не меняется.", "The clip is rendered to a new audio track; the source is unchanged.")
+        }, color = Pal.dim, fontSize = 10.sp)
+    }
 }
 
 /** Честный Bounce in Place одного клипа: инструмент + FX 1..4 + channel strip запекаются (после FX, до фейдера дорожки), хвост петли заворачивается.
@@ -199,19 +205,17 @@ fun BounceInPlaceDialog(ui: UiState) {
     val scene = req[1]
     var tail by remember(req.toList()) { mutableIntStateOf(5) }
     val others = (0 until ui.sceneCount).any { it != scene && !t.clips[it].empty }
-    AlertDialog(onDismissRequest = { ui.bipDlg = null }, title = { Text("Bounce in Place — ${t.name} / ${scene + 1}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(L("Хвост эффектов", "Effect tail"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { tailLabels().forEachIndexed { i, n -> FilterChip(tail == i, { tail = i }, { Text(n, fontSize = 10.sp) }) } }
-                Text(when {
-                    others -> L("На дорожке есть другие клипы: результат (инструмент + FX 1..4 + фильтр/драйв) ляжет на новую аудио-дорожку рядом, а этот клип будет удалён.", "The track has other clips: the result (instrument + FX 1..4 + filter/drive) goes to a new audio track next to it and this clip is removed.")
-                    t.isInst -> L("Дорожка станет аудио, клип заменится запечённым в этом же слоте, FX и фильтр уйдут в обход.", "The track becomes audio, the clip is replaced by the baked audio in the same slot, FX and filter are bypassed.")
-                    else -> L("Клип заменится запечённым аудио в этом же слоте, FX и фильтр уйдут в обход. Фейдер и панорама дорожки не меняются.", "The clip is replaced by the baked audio in the same slot, FX and filter are bypassed. Fader and pan are unchanged.")
-                }, color = Pal.dim, fontSize = 10.sp)
-                if (t.clips[scene].info[17] > 0.5f) Text(L("Клип зациклен: хвост эффектов заворачивается в начало петли.", "The clip loops: the effect tail wraps into the loop start."), color = Pal.dim, fontSize = 10.sp)
-            }
-        },
-        confirmButton = { TextButton({ ui.bounceInPlaceRun(t, scene, tail); ui.bipDlg = null }) { Text(L("Рендер", "Render")) } },
-        dismissButton = { TextButton({ ui.bipDlg = null }) { Text(L("Отмена", "Cancel")) } })
+    LiveDialog("Bounce in Place — ${t.name} / ${scene + 1}", { ui.bipDlg = null }, width = 370.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.bipDlg = null }
+        Btn(L("Рендер", "Render"), true, Modifier.width(74.dp).height(26.dp), Pal.orange) { ui.bounceInPlaceRun(t, scene, tail); ui.bipDlg = null }
+    }) {
+        Text(L("Хвост эффектов", "Effect tail"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { tailLabels().forEachIndexed { i, n -> Btn(n, tail == i, Modifier.weight(1f).height(24.dp)) { tail = i } } }
+        Text(when {
+            others -> L("На дорожке есть другие клипы: результат (инструмент + FX 1..4 + фильтр/драйв) ляжет на новую аудио-дорожку рядом, а этот клип будет удалён.", "The track has other clips: the result (instrument + FX 1..4 + filter/drive) goes to a new audio track next to it and this clip is removed.")
+            t.isInst -> L("Дорожка станет аудио, клип заменится запечённым в этом же слоте, FX и фильтр уйдут в обход.", "The track becomes audio, the clip is replaced by the baked audio in the same slot, FX and filter are bypassed.")
+            else -> L("Клип заменится запечённым аудио в этом же слоте, FX и фильтр уйдут в обход. Фейдер и панорама дорожки не меняются.", "The clip is replaced by the baked audio in the same slot, FX and filter are bypassed. Fader and pan are unchanged.")
+        }, color = Pal.dim, fontSize = 10.sp)
+        if (t.clips[scene].info[17] > 0.5f) Text(L("Клип зациклен: хвост эффектов заворачивается в начало петли.", "The clip loops: the effect tail wraps into the loop start."), color = Pal.dim, fontSize = 10.sp)
+    }
 }

@@ -45,27 +45,26 @@ fun ArrBounceDialog(ui: UiState) {
     var scene by remember { mutableIntStateOf(if (ui.selScene >= 0) ui.selScene else 0) }
     var newTrack by remember { mutableStateOf(true) }
     val a = ui.arr
-    AlertDialog(onDismissRequest = { ui.dialog = null }, title = { Text("Bounce → Session") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(L("Диапазон: ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)} долей", "Range: ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)} beats"), fontSize = 11.sp)
-                Text(L("Источник", "Source"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(source == 0, { source = 0 }, { Text("Master", fontSize = 11.sp) })
-                    FilterChip(source == 1, { source = 1 }, { Text(if (st != null) (if (st.isGroup) "Group: ${st.name}" else "Track: ${st.name}") else L("Дорожка (выберите)", "Track (select)"), fontSize = 11.sp) }, enabled = st != null)
-                }
-                Text(L("Сцена назначения", "Target scene"), fontSize = 11.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (i in 0 until maxOf(ui.sceneCount, scene + 1)) FilterChip(scene == i, { scene = i }, { Text("${i + 1}", fontSize = 11.sp) })
-                    if (ui.sceneCount < Native.MAX_SCENES) FilterChip(false, { scene = ui.sceneCount }, { Text("+", fontSize = 11.sp) })
-                }
-                Text(L("Куда класть", "Destination"), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(newTrack, { newTrack = true }, { Text(L("Новая аудио-дорожка", "New audio track"), fontSize = 11.sp) })
-                    FilterChip(!newTrack, { newTrack = false }, { Text(L("Выбранная аудио-дорожка (перезапись слота)", "Selected audio track (overwrite slot)"), fontSize = 11.sp) }, enabled = st != null && !st.isGroup && st.type == 0)
-                }
-            }
-        },
-        confirmButton = { TextButton({ ui.dialog = null; ui.arrBounceToSession(source, scene, newTrack) }) { Text(L("Рендер", "Render")) } },
-        dismissButton = { TextButton({ ui.dialog = null }) { Text(L("Отмена", "Cancel")) } })
+    LiveDialog("Bounce → Session", { ui.dialog = null }, width = 370.dp, actions = {
+        Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.dialog = null }
+        Btn(L("Рендер", "Render"), true, Modifier.width(74.dp).height(26.dp), Pal.orange) { ui.dialog = null; ui.arrBounceToSession(source, scene, newTrack) }
+    }) {
+        Text(L("Диапазон: ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)} долей", "Range: ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)} beats"), fontSize = 10.sp, color = Pal.dim)
+        Text(L("Источник", "Source"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn("Master", source == 0, Modifier.weight(1f).height(24.dp)) { source = 0 }
+            Btn(if (st != null) (if (st.isGroup) "Group: ${st.name}" else "Track: ${st.name}") else L("Дорожка", "Track"), source == 1, Modifier.weight(1.4f).height(24.dp), offColor = if (st != null) Pal.btn else Pal.bg) { if (st != null) source = 1 }
+        }
+        Text(L("Сцена назначения", "Target scene"), fontSize = 10.sp, color = Pal.dim)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (i in 0 until maxOf(ui.sceneCount, scene + 1)) Btn("${i + 1}", scene == i, Modifier.width(28.dp).height(24.dp)) { scene = i }
+            if (ui.sceneCount < Native.MAX_SCENES) Btn("+", false, Modifier.width(28.dp).height(24.dp), Pal.blue) { scene = ui.sceneCount }
+        }
+        Text(L("Куда класть", "Destination"), fontSize = 10.sp, color = Pal.dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn(L("Новая аудио-дорожка", "New audio track"), newTrack, Modifier.weight(1f).height(24.dp)) { newTrack = true }
+            val canReuse = st != null && !st.isGroup && st.type == 0
+            Btn(L("В выбранную дорожку", "Selected audio track"), !newTrack, Modifier.weight(1f).height(24.dp), offColor = if (canReuse) Pal.btn else Pal.bg) { if (canReuse) newTrack = false }
+        }
+    }
 }
