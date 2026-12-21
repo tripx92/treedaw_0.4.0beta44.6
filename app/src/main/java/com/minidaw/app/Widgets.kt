@@ -56,7 +56,7 @@ fun Chooser(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
     val hovered by hov.collectIsHoveredAsState()
     val curText = options.getOrElse(selected) { "-" }
     LaunchedEffect(hovered, curText) {
-        if (hovered) Help.hover(curText, L("Выбор режима или пресета: «$curText». Нажмите, чтобы открыть список.", "Selector: "$curText". Click to open dropdown list."))
+        if (hovered) Help.hover(curText, L("Выбор режима или пресета: «$curText». Нажмите, чтобы открыть список.", "Selector: '$curText'. Click to open dropdown list."))
         else Help.clearHover(curText)
     }
     Box(modifier) {

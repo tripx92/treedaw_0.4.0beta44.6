@@ -3,6 +3,7 @@ package com.minidaw.app
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -118,7 +119,7 @@ fun StemsBundleDialog(ui: UiState) {
     var bits by remember { mutableIntStateOf(24) }
     var useArr by remember { mutableStateOf(ui.arr.places.isNotEmpty()) }
     var withMix by remember { mutableStateOf(true) }
-    val active = ui.tracks.filter { !it.isGroup && it.cfg > 0.5f && (if (useArr) ui.arr.places.any { p -> p.track == it.id } else it.clips.any { c -> !c.empty }) }
+    val active = ui.tracks.filter { !it.isGroup && it.cfg[7] > 0.5f && (if (useArr) ui.arr.places.any { p -> p.track == it.id } else it.clips.any { c -> !c.empty }) }
     val sceneLen = ui.tracks.filter { !it.isGroup }.maxOfOrNull { it.clips.getOrNull(ui.selScene.coerceAtLeast(0))?.lenBeats ?: 0f } ?: 0f
     val beats = if (useArr) max(1f, ui.arr.selEnd - ui.arr.selStart) else max(1f, sceneLen)
     LiveDialog("Quick Stems Bundle", { ui.dialog = null }, width = 370.dp, actions = {

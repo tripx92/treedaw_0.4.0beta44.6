@@ -14,15 +14,15 @@ fun PerfDialog(ui: UiState) {
     val p = remember { FloatArray(9) }
     var tick by remember { mutableIntStateOf(0) }
     var peak by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { while (true) { Native.nativePerf(p); peak = maxOf(peak * 0.85f, p); tick++; delay(400) } }
+    LaunchedEffect(Unit) { while (true) { Native.nativePerf(p); peak = maxOf(peak * 0.85f, p[1]); tick++; delay(400) } }
     val tk = tick
     LiveDialog(L("Аудио-поток & CPU", "Audio Engine & CPU"), { ui.dialog = null }, accent = Pal.green, width = 390.dp, actions = {
         Btn(L("Сброс пика", "Reset peak"), false, Modifier.width(84.dp).height(26.dp), Pal.blue) { Native.nativePerfReset(); peak = 0f }
         Btn(L("Закрыть", "Close"), true, Modifier.width(74.dp).height(26.dp), Pal.orange) { ui.dialog = null }
     }) {
-        Text(L("Нагрузка среднее / пик блока: ${(p * 100).toInt()}% / ${(peak * 100).toInt()}%", "Load avg / block peak: ${(p * 100).toInt()}% / ${(peak * 100).toInt()}%"), fontSize = 11.sp, color = Pal.text)
-        Text(L("Блоков >70% бюджета: ${p.toInt()}   ·   xrun: ${p.toInt()}${if (tk < 0) "!" else ""}", "Blocks >70% budget: ${p.toInt()}   ·   xrun: ${p.toInt()}${if (tk < 0) "!" else ""}"), fontSize = 11.sp, color = Pal.text)
-        Text(L("Колбэк: ${p.toInt()} кадров, burst ${p.toInt()}   ·   Буфер: ${p.toInt()} (${"%.1f".format(p)} мс)", "Callback: ${p.toInt()} frames, burst ${p.toInt()}   ·   Buffer: ${p.toInt()} (${"%.1f".format(p)} ms)"), fontSize = 10.sp, color = Pal.dim)
+        Text(L("Нагрузка среднее / пик блока: ${(p[0] * 100).toInt()}% / ${(peak * 100).toInt()}%", "Load avg / block peak: ${(p[0] * 100).toInt()}% / ${(peak * 100).toInt()}%"), fontSize = 11.sp, color = Pal.text)
+        Text(L("Блоков >70% бюджета: ${p[2].toInt()}   ·   xrun: ${p[6].toInt()}${if (tk < 0) "!" else ""}", "Blocks >70% budget: ${p[2].toInt()}   ·   xrun: ${p[6].toInt()}${if (tk < 0) "!" else ""}"), fontSize = 11.sp, color = Pal.text)
+        Text(L("Колбэк: ${p[3].toInt()} кадров, burst ${p[4].toInt()}   ·   Буфер: ${p[5].toInt()} (${"%.1f".format(p[8])} мс)", "Callback: ${p[3].toInt()} frames, burst ${p[4].toInt()}   ·   Buffer: ${p[5].toInt()} (${"%.1f".format(p[8])} ms)"), fontSize = 10.sp, color = Pal.dim)
         Text(L("Режим буфера", "Buffer preset"), fontSize = 10.sp, color = Pal.dim)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((i, n) in listOf(L("Low ≈5 мс", "Low ≈5 ms"), L("Normal ≈21 мс", "Normal ≈21 ms"), L("Safe ≈85 мс", "Safe ≈85 ms")).withIndex()) {

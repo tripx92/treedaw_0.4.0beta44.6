@@ -83,7 +83,7 @@ fun Knob(label: String, value: Float, text: String, color: Color, onChange: (Flo
     val hov = remember { MutableInteractionSource() }
     val hovered by hov.collectIsHoveredAsState()
     LaunchedEffect(hovered, label, text) {
-        if (hovered) Help.hover("$label ($text)", L("Параметр «$label»: текущее значение $text. Тяните вверх/вниз или крутите колесо (Shift — точно, двойной клик — сброс, ПКМ — ввод числа).", "Parameter "$label": current value $text. Drag up/down or scroll wheel (Shift for fine, double-click to reset, right-click to type)."))
+        if (hovered) Help.hover("$label ($text)", L("Параметр «$label»: текущее значение $text. Тяните вверх/вниз или крутите колесо (Shift — точно, двойной клик — сброс, ПКМ — ввод числа).", "Parameter '$label': current value $text. Drag up/down or scroll wheel (Shift for fine, double-click to reset, right-click to type)."))
         else Help.clearHover("$label ($text)")
     }
     Column(modifier.width(knob + 10.dp).hoverable(hov), horizontalAlignment = Alignment.CenterHorizontally) {
