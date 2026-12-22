@@ -389,12 +389,18 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
         if (type == 23) Eq8Panel(ui, t, slot)
         if (type == 24) LoopletPanel(ui, t, slot)
         if (type == 25) MbRackPanel(ui, t, slot)
+        FxRichDisplay(ui, t, slot, type, p)
         val names = Names.fxParams.getOrNull(type) ?: emptyList()
-        KnobRows(names.size, 4) { i ->
-            val v = p[i]; val set = { x: Float -> ui.setFx(t, slot, i, x) }
-            Knob(names[i], v, fxText(type, i, v), Pal.yellow, set, default = if (type == 2 && i in intArrayOf(0, 1, 4)) 0.5f else null, edit = fxEdit(type, i, v, set),
-                mods = ui.modsOn(t, 6, slot, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 6, slot, i) else 0f,
-                onBind = { d -> ui.bindRoute(t, ui.modBind, 6, slot, i, d) })
+        if (names.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (hasCustomFxPanel(type)) "Controls" else "Process & Output", fontSize = 9.sp, color = Pal.dim)
+                KnobRows(names.size, 4) { i ->
+                    val v = p[i]; val set = { x: Float -> ui.setFx(t, slot, i, x) }
+                    Knob(names[i], v, fxText(type, i, v), Pal.yellow, set, default = if (type == 2 && i in intArrayOf(0, 1, 4)) 0.5f else null, edit = fxEdit(type, i, v, set),
+                        mods = ui.modsOn(t, 6, slot, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 6, slot, i) else 0f,
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 6, slot, i, d) }, knob = 44.dp)
+                }
+            }
         }
     }
 }
