@@ -374,3 +374,67 @@ fun WtFxTab(ui: UiState, t: TrackUi) {
     val e = FloatArray(136) { big[Wt.FXR + it] }
     FxRack(ui, e, { i, v -> ui.setExt(t, Wt.FXR + i, v) })
 }
+
+/** MSEG: до 8 точек для LFO Wavetable (тянуть точку X/Y, тап — добавить, двойной тап — удалить). */
+@Composable
+fun MsegEditor(ui: UiState, t: TrackUi, k: Int) {
+    val base = Wt.MSEG + k * 25
+    val cur by rememberUpdatedState(t); val u by rememberUpdatedState(ui)
+    fun readPts(tt: TrackUi): MutableList<FloatArray> {
+        val n = tt.wtX[base].toInt().coerceIn(2, 8)
+        return MutableList(n) { i -> floatArrayOf(tt.wtX[base + 1 + i * 3], tt.wtX[base + 2 + i * 3], tt.wtX[base + 3 + i * 3]) }
+    }
+    fun writeAll(p: List<FloatArray>) {
+        u.setExt(cur, base, p.size.toFloat())
+        for (i in p.indices) for (j in 0 until 3) u.setExt(cur, base + 1 + i * 3 + j, p[i][j])
+    }
+    fun curve(p: FloatArray, q: FloatArray, uu: Float): Float {
+        val w = if (p[2] == 0f) uu else uu.pow(4f.pow(p[2]))
+        return p[1] + (q[1] - p[1]) * w
+    }
+    var drag by remember(k) { mutableStateOf<Int?>(null) }
+    Canvas(
+        Modifier.fillMaxWidth().height(110.dp).background(Pal.bg, RoundedCornerShape(3.dp))
+            .pointerInput(k) {
+                detectDragGestures(
+                    onDragStart = { o ->
+                        val pts = readPts(cur)
+                        val idx = pts.indices.minByOrNull { abs(pts[it][0] * size.width - o.x) + abs((1f - pts[it][1]) * size.height - o.y) }
+                        if (idx != null && abs(pts[idx][0] * size.width - o.x) < 28f) drag = idx
+                        else if (pts.size < 8) {
+                            val nx = (o.x / size.width).coerceIn(0.01f, 0.99f)
+                            val ny = (1f - o.y / size.height).coerceIn(0f, 1f)
+                            pts.add(floatArrayOf(nx, ny, 0f)); pts.sortBy { it[0] }
+                            writeAll(pts); drag = pts.indexOfFirst { abs(it[0] - nx) < 1e-4f }
+                        }
+                    },
+                    onDragEnd = { drag = null },
+                    onDragCancel = { drag = null }
+                ) { ch, _ ->
+                    ch.consume()
+                    val idx = drag ?: return@detectDragGestures
+                    val pts = readPts(cur); if (idx !in pts.indices) return@detectDragGestures
+                    val lo = if (idx == 0) 0f else pts[idx - 1][0] + 0.01f
+                    val hi = if (idx == pts.lastIndex) 1f else pts[idx + 1][0] - 0.01f
+                    pts[idx][0] = if (idx == 0) 0f else if (idx == pts.lastIndex) 1f else (ch.position.x / size.width).coerceIn(lo, hi)
+                    pts[idx][1] = (1f - ch.position.y / size.height).coerceIn(0f, 1f)
+                    writeAll(pts)
+                }
+            }
+    ) {
+        val w = size.width; val h = size.height; val pts = readPts(cur)
+        drawLine(Pal.panel2, Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
+        val path = Path()
+        for (i in 0 until pts.lastIndex) {
+            val a = pts[i]; val b = pts[i + 1]
+            for (s in 0..16) {
+                val uu = s / 16f
+                val x = (a[0] + (b[0] - a[0]) * uu) * w
+                val y = (1f - curve(a, b, uu)) * h
+                if (i == 0 && s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+        }
+        drawPath(path, Pal.green, style = Stroke(2.dp.toPx()))
+        for (p in pts) drawCircle(Pal.orange, 4.dp.toPx(), Offset(p[0] * w, (1f - p[1]) * h))
+    }
+}
