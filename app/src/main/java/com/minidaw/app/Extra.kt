@@ -196,9 +196,9 @@ fun UiState.sessionToJson(): String {
         if (t.macroSnaps.any { it != null }) o.put("macroSnaps", JSONArray().apply { t.macroSnaps.forEach { sn -> put(if (sn == null) JSONObject.NULL else JSONArray().apply { sn.forEach { v -> put(v.toDouble()) } }) } })
         // эффекты FX1..4 (тип, bypass, параметры, расширенные параметры сайдчейна), канальная полоса, модуляторы и маршруты
         val fxa = JSONArray()
-        for (s in 0 until 4) {
-            val ty = c[17 + s].toInt(); if (ty < 0) { fxa.put(JSONObject.NULL); continue }
-            fxa.put(JSONObject().put("t", ty).put("on", c[21 + s] > 0.5f).put("p", JSONArray().apply { for (q in 0 until 8) put(c[41 + s * 8 + q].toDouble()) }).put("x", JSONArray().apply { for (q in 0 until 8) put(c[176 + s * 8 + q].toDouble()) }).also { jo -> if (ty >= 18) { val b = FloatArray(136); Native.fxExt(t.id, s, b); jo.put("xm", JSONArray().apply { for (q in 0 until 126) put(b[q].toDouble()) }) } })
+        for (s in 0 until 32) {
+            val ty = c[fxTypeIdx(s)].toInt(); if (ty < 0) { fxa.put(JSONObject.NULL); continue }
+            fxa.put(JSONObject().put("t", ty).put("on", c[fxOnIdx(s)] > 0.5f).put("p", JSONArray().apply { for (q in 0 until 8) put(c[fxParamIdx(s, q)].toDouble()) }).put("x", JSONArray().apply { for (q in 0 until 8) put(c[fxExtIdx(s, q)].toDouble()) }).also { jo -> if (ty >= 18) { val b = FloatArray(136); Native.fxExt(t.id, s, b); jo.put("xm", JSONArray().apply { for (q in 0 until 126) put(b[q].toDouble()) }) } })
         }
         o.put("fx", fxa); o.put("strip", JSONArray().apply { for (q in 12..15) put(c[q].toDouble()) })
         o.put("mods", JSONArray().apply { for (s in 0 until 4) put(JSONArray().apply { for (q in 0 until 13) put(c[80 + s * 13 + q].toDouble()) }) })
@@ -306,7 +306,7 @@ fun UiState.loadSessionJson(text: String) {
             setTrack(t, Native.T_ACTIVE, if (o.optBoolean("mute", false)) 0f else 1f); setTrack(t, Native.T_SOLO, if (o.optBoolean("solo", false)) 1f else 0f)
             setTrack(t, Native.T_SENDA, o.optDouble("send", 0.0).toFloat()); setTrack(t, Native.T_SENDB, o.optDouble("sendB", 0.0).toFloat()); setTrack(t, Native.T_XF, o.optInt("xf", 1).toFloat())
             delay(60)
-            o.optJSONArray("fx")?.let { fa -> for (sl in 0 until minOf(4, fa.length())) { val fo = fa.optJSONObject(sl) ?: continue; applyFxJson(t, sl, fo, pendingSc, true) } }
+            o.optJSONArray("fx")?.let { fa -> for (sl in 0 until minOf(32, fa.length())) { val fo = fa.optJSONObject(sl) ?: continue; applyFxJson(t, sl, fo, pendingSc, true) } }
             o.optJSONArray("strip")?.let { sa -> if (sa.length() >= 4) { setTrack(t, Native.T_STRIP, sa.optDouble(0).toFloat()); setTrack(t, Native.T_CUT, sa.optDouble(1).toFloat()); setTrack(t, Native.T_RES, sa.optDouble(2).toFloat()); setTrack(t, Native.T_DRIVE, sa.optDouble(3).toFloat()) } }
             o.optJSONArray("mods")?.let { ma -> for (sl in 0 until minOf(4, ma.length())) { val m = ma.optJSONArray(sl) ?: continue; if (m.length() < 13) continue
                 for (q in 0 until 5) setMod(t, sl, q, m.optDouble(q).toFloat()); for (q in 5 until 13) setMod(t, sl, 10 + (q - 5), m.optDouble(q).toFloat()) } }
