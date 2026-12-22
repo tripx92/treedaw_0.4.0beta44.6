@@ -29,7 +29,7 @@ fun MixerView(ui: UiState) {
 
 @Composable
 private fun StripFrame(title: String, color: Color, onTitle: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.width(86.dp).fillMaxHeight().padding(end = 1.dp).background(Pal.panel)) {
+    Column(Modifier.width(104.dp).fillMaxHeight().padding(end = 1.dp).background(Pal.panel)) {
         Box(Modifier.fillMaxWidth().height(24.dp).background(color).then(if (onTitle != null) Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onTitle() }, onDoubleTap = { onTitle() }) } else Modifier), contentAlignment = Alignment.Center) { Text(title, fontSize = 10.sp, color = Color.Black, maxLines = 1) }
         Column(Modifier.weight(1f).fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
     }
@@ -38,8 +38,35 @@ private fun StripFrame(title: String, color: Color, onTitle: (() -> Unit)? = nul
 @Composable
 private fun Strip(ui: UiState, t: TrackUi, number: Int) {
     val c = t.cfg
-    StripFrame((if (t.parent >= 0) "↳ " else "") + t.name, t.colorC) {
-        if (!t.isGroup) Chooser(listOf("No filter", "Low-pass", "High-pass"), c[12].toInt(), { ui.setTrack(t, Native.T_STRIP, it.toFloat()) }, Modifier.fillMaxWidth())
+    StripFrame((if (t.parent >= 0) "↳ " else "") + t.name, t.colorC, onTitle = { ui.selTrack = t.id }) {
+        // Выбор инструмента (для MIDI-дорожек)
+        if (t.isInst && !t.isGroup) {
+            Chooser(listOf("— Inst —") + Names.inst, t.instType + 1, { ui.setInstType(t, it - 1) }, Modifier.fillMaxWidth().height(20.dp), if (t.instType >= 0) Pal.orange else Pal.btn)
+        }
+        // 4 слота инсертов FX 1..4 прямо в микшере (как в Bitwig / Logic)
+        Column(
+            Modifier.fillMaxWidth().background(Pal.bg, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                .border(0.5.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            for (slot in 0 until 4) {
+                val fxType = c[17 + slot].toInt()
+                val fxOn = c[21 + slot] > 0.5f
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (fxType >= 0) {
+                        Btn("●", fxOn, Modifier.width(18.dp).height(18.dp), Pal.yellow) { ui.bypassFx(t, slot, !fxOn) }
+                    }
+                    Chooser(
+                        listOf("+ FX ${slot + 1}") + Names.fx,
+                        fxType + 1,
+                        { ui.setFxType(t, slot, it - 1) },
+                        Modifier.weight(1f).height(18.dp),
+                        if (fxType >= 0 && fxOn) Pal.panel2 else Pal.btn
+                    )
+                }
+            }
+        }
+        if (!t.isGroup) Chooser(listOf("No filter", "Low-pass", "High-pass"), c[12].toInt(), { ui.setTrack(t, Native.T_STRIP, it.toFloat()) }, Modifier.fillMaxWidth().height(20.dp))
         if (!t.isGroup && c[12] > 0.5f) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             val hz = 20f * 1000f.pow(c[13]); val q = 0.6f + c[14] * c[14] * 10f
             Knob("Freq", c[13], if (hz >= 1000f) String.format(java.util.Locale.US, "%.2f kHz", hz / 1000f) else String.format(java.util.Locale.US, "%.0f Hz", hz), Pal.orange, { ui.setTrack(t, Native.T_CUT, it) }, default = 0.6f,
