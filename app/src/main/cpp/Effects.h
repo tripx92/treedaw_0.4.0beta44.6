@@ -6,7 +6,7 @@ namespace mdaw {
 
 struct FxCtx { double bpm; double beat; const float* scL = nullptr; const float* scR = nullptr; };   // scL/scR: внешний сайдчейн (буфер управляющей дорожки текущего или прошлого чанка); nullptr = внутренний
 
-constexpr int FX_COUNT = 26;
+constexpr int FX_COUNT = 28;
 static const float LFO_BEATS[8] = {16, 8, 4, 2, 1, 0.5f, 0.25f, 0.125f};
 static const float DLY_BEATS[7] = {0.25f, 0.5f, 0.75f, 1.f, 1.5f, 2.f, 4.f};
 inline int pick(float v, int n) { int i = (int)(v * n); return i >= n ? n - 1 : (i < 0 ? 0 : i); }

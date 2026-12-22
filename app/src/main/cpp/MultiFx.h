@@ -5,6 +5,7 @@
 #include "StageFx.h"
 #include "VocalStrip.h"
 #include "Eq8.h"
+#include "ProEq.h"
 #include "MbRack.h"
 #include "Looplet.h"
 
@@ -192,6 +193,57 @@ struct FxMulti : Effect {
     float getExt(int i) const override { return core.getExt(i); }
 };
 
+
+// 26 ST4B: резонансно-фазовый и транзиент-стабилизатор (Freq, Spread, Reso, Punch, Stabilize, Mix)
+struct FxSt4b : Effect {
+    float apL[8]{}, apR[8]{};
+    float envFast = 0.f, envSlow = 0.f, rmsEnv = 0.05f;
+    FxSt4b() { p[0] = 0.35f; p[1] = 0.6f; p[2] = 0.55f; p[3] = 0.5f; p[4] = 0.5f; p[5] = 1.f; }
+    void reset() override {
+        for (int k = 0; k < 8; k++) { apL[k] = 0.f; apR[k] = 0.f; }
+        envFast = 0.f; envSlow = 0.f; rmsEnv = 0.05f;
+    }
+    void process(float* l, float* r, int n, const FxCtx&) override {
+        float freq = expMap(v(0), 60.f, 4800.f);
+        float spread = v(1);
+        float reso = v(2) * 0.88f;
+        float punch = v(3);
+        float stab = v(4);
+        float mix = v(5);
+        float w0 = TWO_PI_F * freq / SR;
+        float c0 = (1.f - std::tan(w0 * 0.5f)) / (1.f + std::tan(w0 * 0.5f));
+        float pk = 0.f;
+        for (int i = 0; i < n; i++) {
+            float dryL = l[i], dryR = r[i];
+            float mono = 0.5f * (std::fabs(dryL) + std::fabs(dryR));
+            envFast += (mono - envFast) * (mono > envFast ? 0.08f : 0.004f);
+            envSlow += (mono - envSlow) * 0.0007f;
+            float trans = std::max(0.f, envFast - envSlow);
+            float xl = dryL + reso * apL[7];
+            float xr = dryR + reso * apR[7];
+            for (int k = 0; k < 8; k++) {
+                float ck = clampf(c0 * (1.f - spread * 0.08f * k), -0.96f, 0.96f);
+                float yl = -ck * xl + apL[k];
+                apL[k] = xl + ck * yl + 1e-20f;
+                xl = yl;
+                float yr = -ck * xr + apR[k];
+                apR[k] = xr + ck * yr + 1e-20f;
+                xr = yr;
+            }
+            float pGain = 1.f + punch * (1.5f + 6.f * trans);
+            rmsEnv += (mono * mono - rmsEnv) * 0.0015f;
+            float rms = std::sqrt(std::max(1e-6f, rmsEnv));
+            float stabGain = 1.f + stab * clampf((0.18f / rms) - 1.f, -0.5f, 1.8f);
+            float wetL = std::tanh(xl * pGain * stabGain * 0.85f) * 1.15f;
+            float wetR = std::tanh(xr * pGain * stabGain * 0.85f) * 1.15f;
+            l[i] = dryL + (wetL - dryL) * mix;
+            r[i] = dryR + (wetR - dryR) * mix;
+            pk = std::max(pk, std::max(std::fabs(l[i]), std::fabs(r[i])));
+        }
+        meter = clampf(pk, 0.f, 1.f);
+    }
+};
+
 inline Effect* makeEffect(int type) {
     Effect* e = nullptr;
     switch (type) {
@@ -211,6 +263,8 @@ inline Effect* makeEffect(int type) {
         case 23: e = new FxEq8(); break;
         case 24: e = new FxLooplet(); break;
         case 25: e = new FxMbRack(); break;
+        case 26: e = new FxSt4b(); break;
+        case 27: e = new FxProEq(); break;
         default: return nullptr;
     }
     e->type = type;

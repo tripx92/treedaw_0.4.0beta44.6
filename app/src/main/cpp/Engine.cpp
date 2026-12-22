@@ -269,7 +269,7 @@ void Engine::applyCmd(const Cmd& c) {
             if (okT(c.a) && c.b >= 0 && c.b < FX_SLOTS) { Effect* o = trk[c.a].fx[c.b]; trk[c.a].fx[c.b] = (Effect*)c.ptr; retire(4, o); } else retire(4, c.ptr);
             break;
         case OP_FX_SET: if (okT(c.a) && c.b >= 0 && c.b < FX_SLOTS && trk[c.a].fx[c.b] && c.c >= 0 && c.c < 8) trk[c.a].fx[c.b]->p[c.c] = c.f1; break;
-        case OP_FX_EXT: if (okT(c.a) && c.b >= 0 && c.b < FX_SLOTS && trk[c.a].fx[c.b] && c.c >= 0 && c.c < 160) trk[c.a].fx[c.b]->setExt(c.c, c.f1); break;
+        case OP_FX_EXT: if (okT(c.a) && c.b >= 0 && c.b < FX_SLOTS && trk[c.a].fx[c.b] && c.c >= 0 && c.c < 256) trk[c.a].fx[c.b]->setExt(c.c, c.f1); break;
         case OP_FX_BYPASS: if (okT(c.a) && c.b >= 0 && c.b < FX_SLOTS) trk[c.a].fxOn[c.b] = c.c == 0; break;
         case OP_MOD_SET: {
             if (!okT(c.a) || c.b < 0 || c.b >= MOD_SLOTS) break;
