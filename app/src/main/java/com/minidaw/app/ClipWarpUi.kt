@@ -314,20 +314,25 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
             val wave = FloatArray(nb * 2).also { Native.waveformRange(t.id, s, fa, fb, nb, it) }
             drawRect(Pal.panel2.copy(alpha = 0.55f), Offset(0f, 0f), androidx.compose.ui.geometry.Size(W, top))
             drawLine(Pal.line, Offset(0f, top / 2f), Offset(W, top / 2f), 1f)
-            // сетка и подписи (адаптивно к масштабу)
+            // светлая подложка активной области клипа 0..len (до сетки, чтобы линии сетки были видны поверх неё!)
+            drawRect(Color(0xFFE4E4E4), Offset(max(0f, (0f - vs) * ppb), top), androidx.compose.ui.geometry.Size((min(W, (len - vs) * ppb) - max(0f, (0f - vs) * ppb)).coerceAtLeast(0f), H - 6f - top))
+            // сетка и подписи поверх подложки (как в Ableton Live 11)
             val gs = ClipGrid.drawStep(ppb, gridStep(ppb)); val labelEvery = max(1, Math.ceil((54f / ppb / gs).toDouble()).toInt())
             var gi = Math.floor((vs / gs).toDouble()).toInt()
             while (gi * gs <= vs + vl + gs) {
                 val b = gi * gs; val x = xOf(b)
                 if (b >= -1e-4f && b <= len + 1e-4f) {
                     val bar = abs(b % 4f) < 1e-4f; val beat = abs(b - Math.round(b)) < 1e-4f
-                    drawLine(if (bar) Pal.orange.copy(alpha = 0.6f) else if (beat) Pal.line.copy(alpha = 0.6f) else Pal.line.copy(alpha = 0.3f), Offset(x, top), Offset(x, H - 6f), 1f)
+                    val lc = when {
+                        bar -> Color(0xFF4A4A4A)
+                        beat -> Color(0xFF8C8C8C)
+                        else -> Color(0xFFB8B8B8)
+                    }
+                    drawLine(lc, Offset(x, top), Offset(x, H - 6f), if (bar) 1.4f else 1f)
                     if (gi % labelEvery == 0) { labelPaint.color = if (Pal.live) android.graphics.Color.argb(235, 18, 18, 18) else android.graphics.Color.argb(200, 230, 230, 230); drawContext.canvas.nativeCanvas.drawText(fmtBeat(b), x + 3f, top - 8f, labelPaint) }
                 }
                 gi++
             }
-            // светлая подложка активной области клипа 0..len и чёрная волна
-            drawRect(Color(0xFFE4E4E4), Offset(max(0f, (0f - vs) * ppb), top), androidx.compose.ui.geometry.Size((min(W, (len - vs) * ppb) - max(0f, (0f - vs) * ppb)).coerceAtLeast(0f), H - 6f - top))
             // форма волны через Warp-маркеры
             var px = 0
             while (px < W.toInt()) {
@@ -393,7 +398,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 drawLine(Pal.red, Offset(ex - 1.5f, top / 2f), Offset(ex - 1.5f, H - 6f), 3f)
                 val ratio = if (clip.type == 1 && srcBeats > 0.01f) len / srcBeats else 1f
                 val tag = if (clip.type == 1 && abs(ratio - 1f) > 0.01f) "${fmtBeat(len)} ×${String.format(java.util.Locale.US, "%.2f", ratio)}" else fmtBeat(len)
-                labelPaint.color = android.graphics.Color.WHITE
+                labelPaint.color = android.graphics.Color.argb(235, 20, 20, 20)
                 drawContext.canvas.nativeCanvas.drawText(tag, max(4f, ex - fw - 56f), top + 14f, labelPaint)
             }
             val pr = if (t.playing == s) ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4] else -1f
