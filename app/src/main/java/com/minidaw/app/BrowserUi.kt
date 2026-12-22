@@ -289,7 +289,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                                 Text(name, color = Pal.text, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                 Btn("+ FX", false, Modifier.width(44.dp).height(22.dp), Pal.blue) {
                                     val tr = target ?: ui.tracks.firstOrNull { it.cfg[0] > 0.5f }
-                                    if (tr != null) { val freeSlot = (0 until 4).firstOrNull { tr.cfg[17 + it].toInt() < 0 } ?: 0; ui.setFxType(tr, freeSlot, idx); LiveUi.openDetail(1) }
+                                    if (tr != null) { val freeSlot = (0 until 32).firstOrNull { tr.cfg[fxTypeIdx(it)].toInt() < 0 } ?: 0; ui.setFxType(tr, freeSlot, idx); LiveUi.openDetail(1) }
                                 }
                             }
                         }

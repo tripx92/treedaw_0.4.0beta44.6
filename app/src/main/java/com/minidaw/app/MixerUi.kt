@@ -44,20 +44,24 @@ private fun Strip(ui: UiState, t: TrackUi, number: Int) {
             Chooser(listOf("— Inst —") + Names.inst, t.instType + 1, { ui.setInstType(t, it - 1) }, Modifier.fillMaxWidth().height(20.dp), if (t.instType >= 0) Pal.orange else Pal.btn)
         }
         // 4 слота инсертов FX 1..4 прямо в микшере (как в Bitwig / Logic)
+        val activeSlots = (0 until 32).filter { c[fxTypeIdx(it)].toInt() >= 0 }
+        val nextFree = (0 until 32).firstOrNull { c[fxTypeIdx(it)].toInt() < 0 }
+        val shownSlots = if (nextFree != null) activeSlots + nextFree else activeSlots
         Column(
-            Modifier.fillMaxWidth().background(Pal.bg, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+            Modifier.fillMaxWidth().heightIn(max = 92.dp).verticalScroll(rememberScrollState())
+                .background(Pal.bg, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
                 .border(0.5.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            for (slot in 0 until 4) {
-                val fxType = c[17 + slot].toInt()
-                val fxOn = c[21 + slot] > 0.5f
+            for (slot in shownSlots) {
+                val fxType = c[fxTypeIdx(slot)].toInt()
+                val fxOn = c[fxOnIdx(slot)] > 0.5f
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (fxType >= 0) {
                         Btn("●", fxOn, Modifier.width(18.dp).height(18.dp), Pal.yellow) { ui.bypassFx(t, slot, !fxOn) }
                     }
                     Chooser(
-                        listOf("+ FX ${slot + 1}") + Names.fx,
+                        listOf("+ FX ${slot + 1}/32") + Names.fx,
                         fxType + 1,
                         { ui.setFxType(t, slot, it - 1) },
                         Modifier.weight(1f).height(18.dp),

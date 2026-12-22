@@ -374,9 +374,9 @@ private fun ReverbGraph(p: FloatArray) {
 
 @Composable
 private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> Unit) {
-    val c = t.cfg; val type = c[17 + slot].toInt()
+    val c = t.cfg; val type = c[fxTypeIdx(slot)].toInt()
     if (type < 0) { onClose(); return }
-    val p = FloatArray(8) { c[41 + slot * 8 + it] }
+    val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     val title = Names.fx.getOrElse(type) { "Effect" }
     LiveDialog("$title — ${t.name}", onClose, accent = Pal.yellow, width = 620.dp, actions = {
         Btn(L("Закрыть", "Close"), true, Modifier.width(76.dp).height(26.dp), Pal.orange) { onClose() }
@@ -414,9 +414,9 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
 
 @Composable
 private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
-    val c = t.cfg; val type = c[17 + slot].toInt(); val on = c[21 + slot] > 0.5f
+    val c = t.cfg; val type = c[fxTypeIdx(slot)].toInt(); val on = c[fxOnIdx(slot)] > 0.5f
     val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
-    val p = FloatArray(8) { c[41 + slot * 8 + it] }
+    val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     var expanded by remember(t.id, slot) { mutableStateOf(false) }
     if (expanded && type >= 0) FxExpandedDialog(ui, t, slot) { expanded = false }
     DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25) 430.dp else if (type == 26) 352.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
@@ -851,8 +851,8 @@ private fun DropDeviceZone(title: String, hint: String, accent: Color, options: 
 @Composable
 fun DeviceRack(ui: UiState, t: TrackUi) {
     val c = t.cfg
-    val activeFx = (0 until 4).filter { c[17 + it].toInt() >= 0 }
-    val firstFreeFx = (0 until 4).firstOrNull { c[17 + it].toInt() < 0 }
+    val activeFx = (0 until 32).filter { c[fxTypeIdx(it)].toInt() >= 0 }
+    val firstFreeFx = (0 until 32).firstOrNull { c[fxTypeIdx(it)].toInt() < 0 }
     val rackScroll = rememberScrollState()
     val rackScope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -908,7 +908,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
             }
             for (slot in activeFx) { FxCard(ui, t, slot); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
             if (firstFreeFx != null) {
-                DropDeviceZone("Drop Audio Effects Here", L("Добавить аудиоэффект в цепочку обработки (слот ${firstFreeFx + 1} из 4).", "Add an audio effect to the track chain (slot ${firstFreeFx + 1} of 4)."), Pal.yellow, listOf(L("+ Добавить эффект…", "+ Add Audio Effect…")) + Names.fx, { ui.setFxType(t, firstFreeFx, it) })
+                DropDeviceZone("Drop Audio Effects Here", L("Добавить аудиоэффект в цепочку обработки (слот ${firstFreeFx + 1} из 32).", "Add an audio effect to the track chain (slot ${firstFreeFx + 1} of 32)."), Pal.yellow, listOf(L("+ Добавить эффект…", "+ Add Audio Effect…")) + Names.fx, { ui.setFxType(t, firstFreeFx, it) })
                 Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
             }
             TrackCard(ui, t)

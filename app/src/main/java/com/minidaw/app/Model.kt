@@ -127,13 +127,19 @@ object CaptureAuto {
     }
 }
 
+
+fun fxTypeIdx(slot: Int) = if (slot < 4) 17 + slot else 208 + (slot - 4)
+fun fxOnIdx(slot: Int) = if (slot < 4) 21 + slot else 236 + (slot - 4)
+fun fxParamIdx(slot: Int, i: Int) = if (slot < 4) 41 + slot * 8 + i else 264 + (slot - 4) * 8 + i
+fun fxExtIdx(slot: Int, i: Int) = if (slot < 4) 176 + slot * 8 + i else 488 + (slot - 4) * 8 + i
+
 class TrackUi(val id: Int) {
     var name by mutableStateOf("Track")
     var color by mutableIntStateOf(0)
     var folded by mutableStateOf(false)
     val macroNames = androidx.compose.runtime.mutableStateListOf("Macro 1", "Macro 2", "Macro 3", "Macro 4")   // имена макро-ручек M1..M4 (хранятся в сессии)
     val macroSnaps = androidx.compose.runtime.mutableStateListOf<FloatArray?>(null, null, null, null, null, null, null, null)   // Macro Variations: 8 снимков значений M1..M4
-    var cfg by mutableStateOf(FloatArray(208))
+    var cfg by mutableStateOf(FloatArray(720))
     val clips = Array(Native.MAX_SCENES) { ClipUi() }
     var playing by mutableIntStateOf(-1)
     var queued by mutableIntStateOf(-1)
@@ -194,7 +200,7 @@ class UiState(val ctx: Context) {
     var tab by mutableIntStateOf(0)
     var modBind by mutableIntStateOf(-1)       // слот модулятора (0..3), привязываемый к ручкам; -1 = режим выключен
     var wtBind by mutableIntStateOf(0)         // источник матрицы Wavetable (1..6: LFO1-4, Env2, Env3), привязываемый к ручкам; 0 = выключен
-    val fxm = FloatArray(8)                     // [0..3] GR слотов FX, [4..7] выходы модуляторов выбранной дорожки
+    val fxm = FloatArray(32)                     // [0..3] GR слотов FX, [4..7] выходы модуляторов выбранной дорожки
     var noteRev by mutableIntStateOf(0)        // растёт, когда ноты клипа изменены в движке (crop, ×2 Loop, новый клип): пианоролл перечитывает их
     val arr = ArrState()
     val tree = TreeState()
@@ -303,14 +309,14 @@ class UiState(val ctx: Context) {
     }
 
     // ---------------- синхронизация с движком
-    fun refreshTrack(t: TrackUi) { val a = FloatArray(208); if (Native.trackCfg(t.id, a)) t.cfg = a }
+    fun refreshTrack(t: TrackUi) { val a = FloatArray(720); if (Native.trackCfg(t.id, a)) t.cfg = a }
     fun refreshClips() { for (t in tracks) for (s in 0 until sceneCount) { val a = FloatArray(32); if (Native.getClipInfo(t.id, s, a)) { if (t.clips[s].info[0] != a[0] || !t.clips[s].info.contentEquals(a)) t.clips[s].info = a } } }
     fun syncAll(first: Boolean = false) {
         val pc = FloatArray(64); Native.projectCfg(pc); project = pc; bpm = pc[0]; metro = pc[18] > 0.5f
         if (first) sceneCount = max(5, pc[17].toInt())
         val demoNames = listOf("Drums", "Bass", "Lead", "Pad", "Arp", "Riser")
         for (id in 0 until Native.MAX_TRACKS) {
-            val a = FloatArray(208)
+            val a = FloatArray(720)
             if (!Native.trackCfg(id, a) || a[0] < 0.5f) { tracks.removeAll { it.id == id }; continue }
             var t = track(id)
             if (t == null) {
@@ -443,9 +449,9 @@ class UiState(val ctx: Context) {
         }
     }
     fun setFxType(t: TrackUi, slot: Int, type: Int) { Native.setEffect(t.id, slot, type); scope.launch { delay(60); refreshTrack(t) } }
-    fun setFx(t: TrackUi, slot: Int, i: Int, v: Float) { Native.c(Native.OP_FX_SET, t.id, slot, i, v); t.cfg = t.cfg.copyOf().also { it[41 + slot * 8 + i] = v } }
-    fun setFxExt(t: TrackUi, slot: Int, i: Int, v: Float) { Native.c(Native.OP_FX_EXT, t.id, slot, i, v); if (i in 0..7) t.cfg = t.cfg.copyOf().also { it[176 + slot * 8 + i] = v } }
-    fun bypassFx(t: TrackUi, slot: Int, on: Boolean) { Native.c(Native.OP_FX_BYPASS, t.id, slot, if (on) 0 else 1); t.cfg = t.cfg.copyOf().also { it[21 + slot] = if (on) 1f else 0f } }
+    fun setFx(t: TrackUi, slot: Int, i: Int, v: Float) { Native.c(Native.OP_FX_SET, t.id, slot, i, v); t.cfg = t.cfg.copyOf().also { it[fxParamIdx(slot, i)] = v } }
+    fun setFxExt(t: TrackUi, slot: Int, i: Int, v: Float) { Native.c(Native.OP_FX_EXT, t.id, slot, i, v); if (i in 0..7) t.cfg = t.cfg.copyOf().also { it[fxExtIdx(slot, i)] = v } }
+    fun bypassFx(t: TrackUi, slot: Int, on: Boolean) { Native.c(Native.OP_FX_BYPASS, t.id, slot, if (on) 0 else 1); t.cfg = t.cfg.copyOf().also { it[fxOnIdx(slot)] = if (on) 1f else 0f } }
     fun setMod(t: TrackUi, slot: Int, param: Int, v: Float) {
         Native.c(Native.OP_MOD_SET, t.id, slot, param, v)
         val i = when (param) { 0 -> 0; 1 -> 1; 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 + (param - 10) }
@@ -472,7 +478,7 @@ class UiState(val ctx: Context) {
         if (type == 1) Native.setInstrument(id, 0)
         val t = TrackUi(id); t.color = tracks.size + 1
         t.name = when (type) { 2 -> "Group ${id + 1}"; 1 -> "${id + 1} MIDI"; else -> "${id + 1} Audio" }
-        val a = FloatArray(208); a[0] = 1f; a[1] = type.toFloat(); a[2] = parent.toFloat(); a[3] = 0.85f; a[7] = 1f; a[9] = 1f; a[11] = 1f; a[16] = if (type == 1) 0f else -1f
+        val a = FloatArray(720); a[0] = 1f; a[1] = type.toFloat(); a[2] = parent.toFloat(); a[3] = 0.85f; a[7] = 1f; a[9] = 1f; a[11] = 1f; a[16] = if (type == 1) 0f else -1f
         for (i in 17..20) a[i] = -1f; for (i in 21..24) a[i] = 1f; a[13] = 0.6f; a[14] = 0.2f
         t.cfg = a; tracks.add(t)
         scope.launch { delay(120); refreshTrack(t) }
