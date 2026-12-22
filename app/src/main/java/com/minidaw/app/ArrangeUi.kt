@@ -112,6 +112,7 @@ fun ArrangeView(ui: UiState) {
     val a = ui.arr; val hs = rememberScrollState(); val dens = LocalDensity.current; val wheelScope = rememberCoroutineScope()
     val vis = ui.visible().filter { !it.isGroup }
     var vw by remember { mutableIntStateOf(0) }
+    var autoOpen by remember { mutableStateOf(true) }
     LaunchedEffect(a.follow) {   // Follow, как в Live: при выходе playhead за правый край страница перелистывается
         if (a.follow) snapshotFlow { ui.tick }.collect {
             if (ui.playing && a.on && vw > 0) { val x = (ui.snap[0] * a.zoom * dens.density).roundToInt(); if (x > hs.value + vw - 8 || x < hs.value) hs.scrollTo(max(0, x - 24)) }
@@ -154,7 +155,6 @@ fun ArrangeView(ui: UiState) {
             val selB = a.selEnd - a.selStart
             Text("range ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)}" + (if (a.tool == 1 && selB > 0f) "  ·  ${"%.2f".format(selB / 4f)} bars · ${(selB * 60000f / ui.bpm).roundToInt()} ms · ${(selB * 60f / ui.bpm * 48000f).roundToInt()} smp" else ""), color = Pal.dim, fontSize = 10.sp)
         }
-        ArrangeOverviewBar(ui, vis, hs, vw, dens) { px -> wheelScope.launch { hs.scrollTo(px) } }
         // ---- beta43: Видео-дорожка Arrangement
         val vt = ui.videoTrack
         if (vt.clips.isNotEmpty() || vt.windowOpen) {
@@ -232,12 +232,32 @@ fun ArrangeView(ui: UiState) {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Btn("${idx + 1}", active, Modifier.width(19.dp).height(20.dp), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (active) 0f else 1f) }
-                                Btn("S", solo, Modifier.width(19.dp).height(20.dp), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (solo) 0f else 1f) }
-                                if (!t.isGroup) Btn("●", t.armed, Modifier.width(19.dp).height(20.dp), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
+                                Btn("${idx + 1}", active, Modifier.width(18.dp).height(20.dp), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (active) 0f else 1f) }
+                                Btn("S", solo, Modifier.width(18.dp).height(20.dp), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (solo) 0f else 1f) }
+                                if (!t.isGroup) Btn("●", t.armed, Modifier.width(18.dp).height(20.dp), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
+                                val hasAuto = ui.selTrack == t.id && autoOpen
+                                Btn("∿", hasAuto, Modifier.width(18.dp).height(20.dp), Pal.orange) {
+                                    if (ui.selTrack == t.id) autoOpen = !autoOpen else { ui.selTrack = t.id; autoOpen = true }
+                                }
                             }
                         }
-                        if (ui.selTrack == t.id) Box(Modifier.fillMaxWidth().height(LANE_H).background(Pal.panel2).padding(3.dp)) { Text("▸ ${laneNames[a.laneParam]}" + (if (a.laneParam in 5..6) " (global)" else ""), color = Pal.green, fontSize = 10.sp) }
+                        if (ui.selTrack == t.id && autoOpen) {
+                            val ln = a.lane(if (a.laneParam in 5..6) -1 else t.id, a.laneParam)
+                            Column(
+                                Modifier.fillMaxWidth().height(LANE_H).background(Pal.panel2).border(0.5.dp, Pal.line).padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Chooser(laneNames, a.laneParam, { a.laneParam = it }, Modifier.weight(1f).height(22.dp))
+                                    Btn("×", false, Modifier.width(22.dp).height(22.dp), Pal.red) { ln.pts.clear(); ui.arrPush() }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    listOf("Edit", "Pen", "Step").forEachIndexed { mIdx, mName ->
+                                        Btn(mName, a.autoMode == mIdx, Modifier.weight(1f).height(20.dp), Pal.orange) { a.autoMode = mIdx }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -257,7 +277,7 @@ fun ArrangeView(ui: UiState) {
                     Column(Modifier.weight(1f).verticalScroll(ui.arrVs)) {
                         for (t in vis) {
                             TrackRow(ui, t, dens)
-                            if (ui.selTrack == t.id) LaneEditor(ui, t, dens)
+                            if (ui.selTrack == t.id && autoOpen) LaneEditor(ui, t, dens)
                         }
                         Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                             Text("Drop Files and Devices Here", color = Pal.dim.copy(alpha = 0.7f), fontSize = 12.sp)
@@ -726,11 +746,8 @@ private fun LaneEditor(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.D
     fun magnet(v: Float): Float { for (m in floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f, -1f, -0.5f)) if (kotlin.math.abs(v - m) < 0.025f && m >= lo) return m; return v }
     var drag by remember { mutableIntStateOf(-1) }
     var last by remember { mutableFloatStateOf(-1f) }
-    Row(Modifier.fillMaxWidth().height(16.dp).background(Color(0xFF0B2020)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(if (param == 6) "tempo ${(60f + 140f * (ln.pts.lastOrNull()?.v ?: 0.5f)).roundToInt()} bpm" else "", color = Pal.dim, fontSize = 8.sp, modifier = Modifier.padding(start = 4.dp))
-        Chooser(listOf("Edit", "Pencil", "Spray Can"), a.autoMode, { a.autoMode = it }, Modifier.width(78.dp).height(16.dp))
-    }
-    Canvas(Modifier.fillMaxWidth().height(LANE_H).background(Color(0xFF0B2020))
+    val laneBg = if (Pal.live) Color(0xFF23262B) else Color(0xFF0E131B)
+    Canvas(Modifier.fillMaxWidth().height(LANE_H).background(laneBg)
         .mouseButtons(onSecondary = { o -> val i = nearest(ln, o.x / dens.density / a.zoom); if (i >= 0) { ln.pts.removeAt(i); ui.arrPush() } })   // ПКМ: удалить ближайшую точку
         .pointerInput(t.id, param, a.zoom, a.autoMode) {
             detectTapGestures(onTap = { o ->
@@ -763,8 +780,22 @@ private fun LaneEditor(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.D
                 if (prev != null && prev.hold) path.lineTo(p.beat * ppb, toY(prev.v, size.height))
                 path.lineTo(p.beat * ppb, toY(p.v, size.height)) }
             path.lineTo(size.width, toY(pts.last().v, size.height))
-            drawPath(path, Pal.green, style = Stroke(2f))
-            for (p in pts) { val c = Offset(p.beat * ppb, toY(p.v, size.height)); if (p.hold) drawRect(Pal.orange, Offset(c.x - 4f, c.y - 4f), Size(8f, 8f)) else drawCircle(Pal.yellow, 5f, c) }
+            val fill = Path().apply {
+                addPath(path)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(fill, t.colorC.copy(alpha = 0.22f))
+            drawPath(path, t.colorC, style = Stroke(2.2f))
+            for (p in pts) {
+                val c = Offset(p.beat * ppb, toY(p.v, size.height))
+                if (p.hold) drawRect(Pal.orange, Offset(c.x - 4.5f, c.y - 4.5f), Size(9f, 9f))
+                else {
+                    drawCircle(t.colorC, 5.5f, c)
+                    drawCircle(Color.White, 2.2f, c)
+                }
+            }
         }
     }
 }
