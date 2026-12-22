@@ -53,6 +53,17 @@ fun Dialogs(ui: UiState) {
                 }
             }
         }
+        "renameClip" -> {
+            val t = ui.selectedTrack
+            val c = if (t != null && ui.selScene in 0 until Native.MAX_SCENES) t.clips[ui.selScene] else null
+            if (c != null && !c.empty) {
+                var v by remember { mutableStateOf(c.name) }
+                LiveDialog(L("Переименовать клип", "Rename clip"), { ui.dialog = null }, width = 300.dp, actions = {
+                    Btn("Cancel", false, Modifier.width(64.dp).height(26.dp)) { ui.dialog = null }
+                    Btn("OK", true, Modifier.width(64.dp).height(26.dp), Pal.orange) { if (v.isNotBlank()) c.name = v.trim(); ui.dialog = null }
+                }) { LiveField("Name", v, { v = it }) }
+            } else ui.dialog = null
+        }
         "rename" -> {
             val t = ui.selectedTrack
             if (t != null) {

@@ -577,6 +577,9 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Make Unique / Bake MIDI", fontSize = 12.sp) }, onClick = { menu = false; ui.arrMakeUniqueBake(t, p) })
             }
             androidx.compose.material3.HorizontalDivider()
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Rename", fontSize = 12.sp) }, onClick = { menu = false; ui.selTrack = t.id; ui.selScene = p.scene; ui.dialog = "renameClip" })
+            androidx.compose.material3.DropdownMenuItem(text = { Text(if (p.muted) "Activate" else "Deactivate", fontSize = 12.sp) }, onClick = { menu = false; p.muted = !p.muted; ui.arrPush() })
+            if (clip != null && !clip.empty) androidx.compose.material3.DropdownMenuItem(text = { Text("Consolidate", fontSize = 12.sp) }, onClick = { menu = false; ui.arrConsolidate(t, p) })
             androidx.compose.material3.DropdownMenuItem(text = { Text("Cut", fontSize = 12.sp) }, onClick = { menu = false; a.selPlace = p; ui.arrCopySel(); a.places.remove(p); a.selPlace = null; ui.arrPush() })
             androidx.compose.material3.DropdownMenuItem(text = { Text("Loop Selection", fontSize = 12.sp) }, onClick = { menu = false; a.loopS = p.start; a.loopE = p.start + p.len; a.loopOn = true; ui.arrLoopPush() })
             if (clip != null && !clip.empty && clip.type == 1) {

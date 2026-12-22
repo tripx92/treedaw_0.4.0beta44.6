@@ -17,6 +17,7 @@ class Place(track: Int, scene: Int, start: Float, len: Float) {
     var len by mutableFloatStateOf(len)
     var off by mutableFloatStateOf(0f)               // смещение внутри клипа (доли) - после разреза ножом вторая половина продолжает клип
     var fade by mutableStateOf(false)                // 5-мс фейд на стыке (Auto-Fade)
+    var muted by mutableStateOf(false)               // Deactivate clip (Ctrl+0)
 }
 class Cue(beat: Float, name: String) { var beat by mutableFloatStateOf(beat); var name by mutableStateOf(name) }
 class AutoPt(val beat: Float, val v: Float, val hold: Boolean = false)
@@ -46,8 +47,9 @@ class ArrState {
 }
 
 fun UiState.arrPush() {
-    val p = FloatArray(arr.places.size * 6)
-    arr.places.forEachIndexed { i, q -> p[i * 6] = q.track.toFloat(); p[i * 6 + 1] = q.scene.toFloat(); p[i * 6 + 2] = q.start; p[i * 6 + 3] = q.len; p[i * 6 + 4] = q.off; p[i * 6 + 5] = if (q.fade) 1f else 0f }
+    val active = arr.places.filter { !it.muted }
+    val p = FloatArray(active.size * 6)
+    active.forEachIndexed { i, q -> p[i * 6] = q.track.toFloat(); p[i * 6 + 1] = q.scene.toFloat(); p[i * 6 + 2] = q.start; p[i * 6 + 3] = q.len; p[i * 6 + 4] = q.off; p[i * 6 + 5] = if (q.fade) 1f else 0f }
     val l = ArrayList<Float>()
     for (ln in arr.lanes) {
         if (ln.pts.isEmpty()) continue
@@ -55,7 +57,7 @@ fun UiState.arrPush() {
         l.add(maxOf(0, ln.track).toFloat()); l.add(ln.param.toFloat()); l.add(pts.size.toFloat())   // дорожка -1 (Master / Tempo) уходит как 0, движок её игнорирует
         for (pt in pts) { l.add(pt.beat); l.add(pt.v); l.add(if (pt.hold) 1f else 0f) }
     }
-    Native.arrPut(p, arr.places.size, l.toFloatArray(), l.size)
+    Native.arrPut(p, active.size, l.toFloatArray(), l.size)
 }
 fun UiState.arrLoopPush() { Native.arrLoop(arr.loopOn, arr.loopS, arr.loopE) }
 fun UiState.arrLoopFromSel() {
@@ -542,3 +544,50 @@ fun UiState.newStrudelClip(t: TrackUi, s: Int) {
 fun UiState.openStrudelCode(t: TrackUi, s: Int) { selTrack = t.id; selScene = s; tab = 4 }
 /** Бейдж ⌁: в узле дерева есть клип с кодом Strudel. */
 fun UiState.sectionHasCode(n: SecUi): Boolean = n.places.any { p -> track(p.track)?.clips?.getOrNull(p.scene)?.code?.isNotEmpty() == true }
+
+
+/** Consolidate: объединяет перекрывающиеся блоки выделенного диапазона (или выбранный блок) дорожки в один цельный клип. */
+fun UiState.arrConsolidate(t: TrackUi, p: Place) {
+    val s0 = if (arr.selEnd - arr.selStart > 0.25f && p.start < arr.selEnd && p.start + p.len > arr.selStart) arr.selStart else p.start
+    val s1 = if (arr.selEnd - arr.selStart > 0.25f && p.start < arr.selEnd && p.start + p.len > arr.selStart) arr.selEnd else (p.start + p.len)
+    val span = (s1 - s0).coerceAtLeast(0.25f)
+    val free = t.clips.indexOfFirst { it.empty }
+    if (free < 0) { message = L("Нет свободного слота сцены на дорожке", "No free scene slot on track"); return }
+    val srcClip = t.clips.getOrNull(p.scene) ?: return
+    if (srcClip.type == 2) {
+        // Собираем все MIDI-ноты из блоков этой дорожки в диапазоне s0..s1
+        val merged = ArrayList<Float>()
+        val covering = arr.places.filter { it.track == t.id && !it.muted && it.start < s1 && it.start + it.len > s0 }
+        for (b in covering) {
+            val c = t.clips.getOrNull(b.scene) ?: continue
+            val raw = FloatArray(maxOf(1, c.notes * 4))
+            val cnt = Native.getClipNotes(t.id, b.scene, raw)
+            for (k in 0 until cnt) {
+                val ns = b.start + raw[k * 4] - b.off
+                val nl = raw[k * 4 + 1]
+                if (ns + nl > s0 && ns < s1) {
+                    val cs = maxOf(s0, ns) - s0
+                    val ce = minOf(s1, ns + nl) - s0
+                    if (ce - cs > 0.01f) {
+                        merged.add(cs); merged.add(ce - cs); merged.add(raw[k * 4 + 2]); merged.add(raw[k * 4 + 3])
+                    }
+                }
+            }
+        }
+        Native.setClipNotes(t.id, free, merged.toFloatArray(), merged.size / 4, span)
+        t.clips[free].name = (srcClip.name.ifEmpty { "MIDI" }) + " [Cons]"
+        arr.places.removeAll { it.track == t.id && it.start >= s0 - 0.01f && it.start + it.len <= s1 + 0.01f }
+        val np = Place(t.id, free, s0, span)
+        arr.places.add(np); arr.selPlace = np; arrPush()
+        message = L("Клипы объединены (Consolidate)", "Clips consolidated")
+    } else {
+        // Для аудио-клипа: создаём обрезанную уникальную копию нужной длины
+        transferClip(t, p.scene, t, free, copy = true)
+        setClipLen(t, free, span)
+        t.clips[free].name = (srcClip.name.ifEmpty { "Audio" }) + " [Cons]"
+        arr.places.removeAll { it.track == t.id && it.start >= s0 - 0.01f && it.start + it.len <= s1 + 0.01f }
+        val np = Place(t.id, free, s0, span)
+        arr.places.add(np); arr.selPlace = np; arrPush()
+        message = L("Клип консолидирован", "Clip consolidated")
+    }
+}

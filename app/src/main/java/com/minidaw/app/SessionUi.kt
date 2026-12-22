@@ -370,6 +370,7 @@ fun ClipSlot(ui: UiState, t: TrackUi, s: Int) {
                     item("Paste") { ui.transferClip(st, cb.second, t, s, copy = true) } }
                 if (!clip.empty) {
                     item("Details") { ui.showDetail = true; ui.detailTab = 0 }
+                    item("Rename") { ui.selTrack = t.id; ui.selScene = s; ui.dialog = "renameClip" }
                     item("Duplicate") { ui.duplicateClip(t, s) }
                     item(L("Выше  ↑", "Move Up  ↑")) { ui.moveClipBy(t, s, -1) }
                     item(L("Ниже  ↓", "Move Down  ↓")) { ui.moveClipBy(t, s, 1) }
