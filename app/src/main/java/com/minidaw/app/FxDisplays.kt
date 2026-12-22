@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.*
 
 internal fun hasCustomFxPanel(type: Int): Boolean =
-    type in intArrayOf(0, 1, 2, 8, 9, 11, 17, 18, 19, 20, 21, 22, 23, 24, 25)
+    type in intArrayOf(0, 1, 2, 8, 9, 11, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26)
 
 @Composable
 internal fun FxRichDisplay(ui: UiState, t: TrackUi, slot: Int, type: Int, p: FloatArray) {
@@ -129,6 +129,74 @@ internal fun FxRichDisplay(ui: UiState, t: TrackUi, slot: Int, type: Int, p: Flo
         val p0Val = fxText(type, 0, p[0])
         Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
             Text("$nm · $p0Name $p0Val", color = Pal.yellow, fontSize = 9.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+internal fun St4bPanel(ui: UiState, t: TrackUi, slot: Int, p: FloatArray, bindCol: Color?) {
+    val dispBg = if (Pal.live) Color(0xFF1A1D24) else Color(0xFF090B10)
+    val neon = Color(0xFF38E8FF)
+    val amber = Color(0xFFFF9F43)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(4.dp)).background(dispBg)
+                .border(1.dp, neon.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                .pointerInput(t.id, slot) {
+                    detectDragGestures { ch, _ ->
+                        ch.consume()
+                        val nx = (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        val ny = (1f - ch.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                        ui.setFx(t, slot, 0, nx)
+                        ui.setFx(t, slot, 2, ny)
+                    }
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width; val h = size.height; val mid = h * 0.52f
+                for (gx in 1..7) drawLine(Color.White.copy(alpha = 0.06f), Offset(w * gx / 8f, 0f), Offset(w * gx / 8f, h), 1f)
+                for (gy in 1..3) drawLine(Color.White.copy(alpha = 0.07f), Offset(0f, h * gy / 4f), Offset(w, h * gy / 4f), 1f)
+                val freq = p[0]; val spread = p[1]; val reso = p[2]; val punch = p[3]; val stab = p[4]
+                // 8 фазовых каскадов (гребни ST4B)
+                for (k in 0 until 8) {
+                    val cx = ((freq * 0.7f + 0.1f) + k * spread * 0.08f).coerceIn(0.04f, 0.96f) * w
+                    val ch = (0.25f + reso * 0.65f) * (1f - k * 0.08f) * (h * 0.72f)
+                    drawLine(neon.copy(alpha = 0.28f), Offset(cx, mid - ch * 0.5f), Offset(cx, mid + ch * 0.5f), 2.dp.toPx())
+                }
+                // Результирующая резонансно-ударная волна ST4B
+                val path = Path(); val n = 84
+                for (i in 0..n) {
+                    val u = i / n.toFloat()
+                    val env = exp(-((u - freq).pow(2)) / (0.012f + spread * 0.06f))
+                    val osc = sin((u - freq) * (14f + spread * 28f)) * (0.35f + reso * 0.65f) * env
+                    val body = sin(u * 2f * PI.toFloat() * 2f) * punch * 0.25f * (1f - u * 0.5f)
+                    val yv = ((osc + body) * (0.7f + stab * 0.45f)).coerceIn(-1f, 1f)
+                    val px = u * w; val py = mid - yv * (h * 0.4f)
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                drawPath(path, neon, style = Stroke(2.2.dp.toPx()))
+                // Полоса стабилизатора STAB снизу
+                drawRect(amber.copy(alpha = 0.85f), Offset(0f, h - 4.dp.toPx()), Size(w * (0.2f + stab * 0.8f), 4.dp.toPx()))
+                // Интерактивный узел Freq x Reso
+                val nx = freq * w; val ny = mid - (reso - 0.5f) * (h * 0.72f)
+                drawCircle(neon, 5.dp.toPx(), Offset(nx, ny))
+                drawCircle(Color.White, 2.dp.toPx(), Offset(nx, ny))
+            }
+            val hz = (60f * 80f.pow(p[0].coerceIn(0f, 1f))).toInt()
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("ST4B  ·  $hz Hz  ·  Reso ${(p[2] * 100).toInt()}%  ·  Punch ${(p[3] * 100).toInt()}%", color = neon, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+        val names = Names.fxParams.getOrNull(26) ?: emptyList()
+        Row(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (i in names.indices) {
+                val v = p[i]; val set = { x: Float -> ui.setFx(t, slot, i, x) }
+                val txt = if (i == 0) "${(60f * 80f.pow(v.coerceIn(0f, 1f))).toInt()} Hz" else "${(v * 100).toInt()}%"
+                Knob(names[i], v, txt, if (i < 3) neon else amber, set,
+                    mods = ui.modsOn(t, 6, slot, i), bindColor = bindCol,
+                    bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 6, slot, i) else 0f,
+                    onBind = { d -> ui.bindRoute(t, ui.modBind, 6, slot, i, d) }, knob = 42.dp)
+            }
         }
     }
 }

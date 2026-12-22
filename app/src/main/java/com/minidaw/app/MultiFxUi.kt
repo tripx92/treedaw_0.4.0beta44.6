@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.*
 
 private val US = java.util.Locale.US
@@ -142,6 +143,8 @@ private fun Serum2Visualizer(modIdx: Int, m: S2Module, e: FloatArray, set: (Int,
                             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
                         }
                         drawPath(path, col, style = Stroke(2.4.dp.toPx()))
+                        val tx = thr * w; val ty = h - 6f - thr * (h - 22.dp.toPx())
+                        drawCircle(col, 4.5.dp.toPx(), Offset(tx, ty)); drawCircle(Color.White, 2.dp.toPx(), Offset(tx, ty))
                     }
                     6 -> {
                         val bw = w / 3f; val up = e[15]; val dn = e[16]; val lg = e[17]; val hg = e[18]
@@ -180,6 +183,9 @@ private fun Serum2Visualizer(modIdx: Int, m: S2Module, e: FloatArray, set: (Int,
                     }
                     else -> {
                         val lowG = (e[51] - 0.5f) * 24f; val midG = (e[52] - 0.5f) * 24f; val midF = e[53]; val highG = (e[55] - 0.5f) * 24f; val lc = e[56]
+                        val nodeX = midF * w; val nodeY = mid - (midG / 18f) * (h * 0.38f)
+                        drawCircle(col, 4.5.dp.toPx(), Offset(nodeX, nodeY))
+                        drawCircle(Color.White, 2.dp.toPx(), Offset(nodeX, nodeY))
                         fill.moveTo(0f, mid)
                         for (i in 0..n) {
                             val u = i / n.toFloat()
@@ -274,7 +280,18 @@ fun FxRack(ui: UiState, e: FloatArray, set: (Int, Float) -> Unit, modifier: Modi
     val oi = dspOrder.indexOf(dspSlot)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        val stripScroll = rememberScrollState()
+        val stripScope = rememberCoroutineScope()
+        Row(
+            Modifier.fillMaxWidth()
+                .mouseButtons(onWheel = { dy, _ ->
+                    stripScope.launch { stripScroll.scrollTo((stripScroll.value + dy * 55f).roundToInt().coerceIn(0, stripScroll.maxValue)) }
+                    true
+                })
+                .horizontalScroll(stripScroll),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             S2_MODULES.forEachIndexed { idx, m ->
                 val active = if (soloMod >= 0) soloMod == idx else modEnabled[idx]
                 val selected = selMod == idx
@@ -290,7 +307,17 @@ fun FxRack(ui: UiState, e: FloatArray, set: (Int, Float) -> Unit, modifier: Modi
                         }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.size(7.dp).background(if (active) m.accent else Pal.dim.copy(alpha = 0.4f), CircleShape))
+                    Box(
+                        Modifier.size(11.dp).clip(CircleShape)
+                            .background(if (active) m.accent else Pal.dim.copy(alpha = 0.35f))
+                            .border(1.dp, if (active) Color.White.copy(alpha = 0.7f) else Pal.line, CircleShape)
+                            .clickable {
+                                if (soloMod >= 0) { soloMod = -1; for (k in S2_MODULES.indices) modEnabled[k] = soloSaved[k] }
+                                modEnabled[idx] = !modEnabled[idx]
+                                if (modEnabled[idx]) selMod = idx
+                                syncDspFromModules()
+                            }
+                    )
                     Text(m.name, fontSize = 9.sp, color = if (selected || active) Pal.text else Pal.dim, maxLines = 1)
                 }
             }
