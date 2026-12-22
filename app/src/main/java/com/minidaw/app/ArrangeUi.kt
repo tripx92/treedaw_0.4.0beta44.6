@@ -576,6 +576,15 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Edit Code ⌁", fontSize = 12.sp) }, onClick = { menu = false; ui.openStrudelCode(t, p.scene) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Make Unique / Bake MIDI", fontSize = 12.sp) }, onClick = { menu = false; ui.arrMakeUniqueBake(t, p) })
             }
+            androidx.compose.material3.HorizontalDivider()
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Cut", fontSize = 12.sp) }, onClick = { menu = false; a.selPlace = p; ui.arrCopySel(); a.places.remove(p); a.selPlace = null; ui.arrPush() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Loop Selection", fontSize = 12.sp) }, onClick = { menu = false; a.loopS = p.start; a.loopE = p.start + p.len; a.loopOn = true; ui.arrLoopPush() })
+            if (clip != null && !clip.empty && clip.type == 1) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Crop Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.cropClip(t, p.scene) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Reverse Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_REVERSE, if ((clip.info.getOrNull(18) ?: 0f) > 0.5f) 0f else 1f) })
+            }
+            if (clip != null && !clip.empty) androidx.compose.material3.DropdownMenuItem(text = { Text("Bounce Track", fontSize = 12.sp, color = Pal.orange) }, onClick = { menu = false; ui.bipDlg = intArrayOf(t.id, p.scene) })
+            androidx.compose.material3.HorizontalDivider()
             androidx.compose.material3.DropdownMenuItem(text = { Text("Split at playhead", fontSize = 12.sp) }, onClick = { menu = false; ui.arrSplit(p, ui.snapBeat()) })
             androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", fontSize = 12.sp) }, onClick = { menu = false; if (a.selPlace === p) a.selPlace = null; a.places.remove(p); ui.arrPush() })
         }

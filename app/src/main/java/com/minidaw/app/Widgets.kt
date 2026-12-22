@@ -259,7 +259,7 @@ fun pctEditOf(v: Float, set: (Float) -> Unit) = NumEdit(v * 100f, 0f, 100f, "%",
 fun ValuePlate(text: String, title: String, edit: NumEdit?, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 10.sp) {
     var open by remember { mutableStateOf(false) }
     if (open && edit != null) NumEditDialog(title, edit) { open = false }
-    Box(modifier.background(Pal.bg, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).clickable(enabled = edit != null) { open = true }.padding(horizontal = 3.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Pal.bg, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).clickable(enabled = edit != null) { open = true }.padding(horizontal = 4.dp, vertical = 0.dp), contentAlignment = Alignment.Center) {
         Text(text, fontSize = fontSize, color = Pal.text, maxLines = 1)
     }
 }

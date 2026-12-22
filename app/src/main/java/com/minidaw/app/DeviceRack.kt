@@ -460,7 +460,7 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
                 if (mode == 0) drawLine(Pal.blue, Offset(xl, 0f), Offset(xl, h), 1.5f)
                 drawLine(Pal.red, Offset(x1, 0f), Offset(x1, h), 2f)
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.58f)).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(smpName, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("S:${(startV * 100).roundToInt()}%  E:${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 9.sp)
             }

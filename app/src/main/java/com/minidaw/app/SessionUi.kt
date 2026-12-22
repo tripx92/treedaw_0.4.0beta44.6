@@ -432,7 +432,7 @@ fun Mixer(ui: UiState, t: TrackUi, number: Int) {
             VFader(t.cfg[3], { ui.setTrack(t, Native.T_VOL, it) }, ui, t.id * 2, Modifier.weight(1f).fillMaxHeight())
             DbScale(Modifier.width(20.dp).fillMaxHeight())
         }
-        VolPlate(t.cfg[3], "Volume", { ui.setTrack(t, Native.T_VOL, it) }, Modifier.fillMaxWidth().height(20.dp), unit = false)
+        VolPlate(t.cfg[3], "Volume", { ui.setTrack(t, Native.T_VOL, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false)
         Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Btn("$number", t.cfg[7] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (t.cfg[7] > 0.5f) 0f else 1f) }
             Btn("S", t.cfg[8] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (t.cfg[8] > 0.5f) 0f else 1f) }
@@ -447,7 +447,7 @@ private fun MiniMixer(ui: UiState, t: TrackUi, number: Int, h: Dp) {
     Column(Modifier.fillMaxWidth().height(h).background(Pal.panel).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PanPlate(t.cfg[4], { ui.setTrack(t, Native.T_PAN, it) }, Modifier.weight(1f).height(20.dp))
-            VolPlate(t.cfg[3], "Volume", { ui.setTrack(t, Native.T_VOL, it) }, Modifier.weight(1f).height(20.dp), unit = false)
+            VolPlate(t.cfg[3], "Volume", { ui.setTrack(t, Native.T_VOL, it) }, Modifier.weight(1f).height(22.dp), unit = false)
         }
         Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Btn("$number", t.cfg[7] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (t.cfg[7] > 0.5f) 0f else 1f) }
@@ -489,7 +489,7 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
         if (ui.showMixer && ml.h > 0.dp) {
             val h = ml.h
             Column(Modifier.fillMaxWidth().height(h).background(Pal.panel).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (ml.mini) { VolPlate(pc[2 + r], "Return", { ui.setRet(r, 0, it) }, Modifier.fillMaxWidth().height(20.dp), unit = false); return@Column }
+                if (ml.mini) { VolPlate(pc[2 + r], "Return", { ui.setRet(r, 0, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false); return@Column }
                 if (r == 0) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { PctKnob("Size", pc[4], Pal.blue, 0.5f) { ui.setRet(0, 1, it) }; PctKnob("Damp", pc[5], Pal.blue, 0.5f) { ui.setRet(0, 2, it) } }
                 } else {
@@ -497,7 +497,7 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { PctKnob("Fdbk", pc[8], Pal.blue, 0.4f) { ui.setRet(1, 2, it) }; PctKnob("Tone", pc[9], Pal.blue, 0.5f) { ui.setRet(1, 3, it) } }
                 }
                 VFader(pc[2 + r], { ui.setRet(r, 0, it) }, ui, Native.MAX_TRACKS * 2 + 2 + r * 2, Modifier.weight(1f).fillMaxWidth())
-                VolPlate(pc[2 + r], if (r == 0) "Return A" else "Return B", { ui.setRet(r, 0, it) }, Modifier.fillMaxWidth().height(20.dp), unit = false, fontSize = 9.sp)
+                VolPlate(pc[2 + r], if (r == 0) "Return A" else "Return B", { ui.setRet(r, 0, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false, fontSize = 9.sp)
             }
         }
     }
@@ -531,7 +531,7 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
         if (ui.showMixer && ml.h > 0.dp) {
             val h = ml.h
             Column(Modifier.fillMaxWidth().height(h).background(Pal.panel).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (ml.mini) { LongBtn("Lim", pc[14] > 0.5f, Modifier.fillMaxWidth().height(20.dp), Pal.green, { ui.openBus(2, 2) }) { ui.setMaster(3, if (pc[14] > 0.5f) 0f else 1f) }; VolPlate(pc[10], "Master", { ui.setMaster(0, it) }, Modifier.fillMaxWidth().height(20.dp), unit = false); return@Column }
+                if (ml.mini) { LongBtn("Lim", pc[14] > 0.5f, Modifier.fillMaxWidth().height(20.dp), Pal.green, { ui.openBus(2, 2) }) { ui.setMaster(3, if (pc[14] > 0.5f) 0f else 1f) }; VolPlate(pc[10], "Master", { ui.setMaster(0, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false); return@Column }
                 if (h >= 190.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     PctKnob("Cue", pc[12], Pal.blue, 0.5f) { ui.setMaster(4, it) }
                     Knob("A·B", pc[11], when { pc[11] < 0.495f -> "A ${Math.round((0.5f - pc[11]) * 200f)}%"; pc[11] > 0.505f -> "B ${Math.round((pc[11] - 0.5f) * 200f)}%"; else -> "C" }, Pal.orange, { ui.setMaster(1, it) }, default = 0.5f, bipolar = true,
@@ -542,7 +542,7 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
                     LongBtn("Clp", pc[19] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.orange, { ui.openBus(2, 1) }) { ui.setMaster(7, if (pc[19] > 0.5f) 0f else 1f) }
                 }
                 VFader(pc[10], { ui.setMaster(0, it) }, ui, Native.MAX_TRACKS * 2, Modifier.weight(1f).fillMaxWidth())
-                VolPlate(pc[10], "Master", { ui.setMaster(0, it) }, Modifier.fillMaxWidth().height(20.dp), unit = false, fontSize = 9.sp)
+                VolPlate(pc[10], "Master", { ui.setMaster(0, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false, fontSize = 9.sp)
             }
         }
     }
