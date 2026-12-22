@@ -397,7 +397,7 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
             23 -> Eq8Panel(ui, t, slot)
             24 -> LoopletPanel(ui, t, slot)
             25 -> MbRackPanel(ui, t, slot)
-            26 -> St4bPanel(ui, t, slot, p, bindCol)
+            26 -> St4bPanel(ui, t, slot, p, null)
             else -> FxRichDisplay(ui, t, slot, type, p)
         }
         val names = Names.fxParams.getOrNull(type) ?: emptyList()
