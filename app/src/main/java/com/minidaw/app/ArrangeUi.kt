@@ -113,6 +113,7 @@ fun ArrangeView(ui: UiState) {
     val vis = ui.visible().filter { !it.isGroup }
     var vw by remember { mutableIntStateOf(0) }
     var autoOpen by remember { mutableStateOf(true) }
+    var showLauncher by remember { mutableStateOf(false) }
     LaunchedEffect(a.follow) {   // Follow, как в Live: при выходе playhead за правый край страница перелистывается
         if (a.follow) snapshotFlow { ui.tick }.collect {
             if (ui.playing && a.on && vw > 0) { val x = (ui.snap[0] * a.zoom * dens.density).roundToInt(); if (x > hs.value + vw - 8 || x < hs.value) hs.scrollTo(max(0, x - 24)) }
@@ -135,6 +136,7 @@ fun ArrangeView(ui: UiState) {
             Btn("◀M", false, Modifier.width(32.dp).height(26.dp), Pal.yellow) { ui.arrPrevCue() }
             Btn("+M", false, Modifier.width(32.dp).height(26.dp), Pal.yellow) { ui.arrAddCue() }
             Btn("M▶", false, Modifier.width(32.dp).height(26.dp), Pal.yellow) { ui.arrNextCue() }
+            Btn("◫ Launcher", showLauncher, Modifier.width(74.dp).height(26.dp), Pal.blue) { showLauncher = !showLauncher }
             Btn("◀| Arr", ui.arrTakenMask != 0L, Modifier.width(58.dp).height(26.dp), Pal.orange) { ui.arrBackToArrangement() }
             Btn("−", false, Modifier.width(26.dp).height(26.dp)) { a.zoom = (a.zoom / 1.3f).coerceAtLeast(4f) }
             Btn("+", false, Modifier.width(26.dp).height(26.dp)) { a.zoom = (a.zoom * 1.3f).coerceAtMost(120f) }
@@ -291,9 +293,70 @@ fun ArrangeView(ui: UiState) {
                 }
             }
         }
+        val launcherBlock: @Composable () -> Unit = {
+            if (showLauncher) {
+                Column(Modifier.width(126.dp).fillMaxHeight().background(Pal.panel2).border(0.5.dp, Pal.line)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(RULER).background(Pal.frame).border(0.5.dp, Pal.line).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("LAUNCHER", color = Pal.orange, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                        Btn("◀|", ui.arrTakenMask != 0L, Modifier.width(26.dp).height(20.dp), Pal.orange) { ui.arrBackToArrangement() }
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(ui.arrVs)) {
+                        for (t in vis) {
+                            Row(
+                                Modifier.fillMaxWidth().height(ROW).padding(bottom = 1.dp, start = 2.dp, end = 2.dp)
+                                    .background(Pal.bg).border(0.5.dp, Pal.line),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val maxSlots = min(4, ui.sceneCount)
+                                for (sc in 0 until maxSlots) {
+                                    val c = t.clips[sc]
+                                    val isPlay = t.playing == sc
+                                    Box(
+                                        Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                if (c.empty) Pal.panel2.copy(alpha = 0.5f)
+                                                else if (isPlay) Pal.green
+                                                else t.colorC.copy(alpha = 0.8f)
+                                            )
+                                            .mouseButtons(onSecondary = {
+                                                if (!c.empty) ui.arrAddClip(t, sc, ui.snapBeat())
+                                            })
+                                            .clickable {
+                                                ui.selTrack = t.id; ui.selScene = sc
+                                                if (!c.empty) {
+                                                    if (isPlay) ui.stopTrack(t) else ui.launchClip(t, sc)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!c.empty) {
+                                            Text(
+                                                if (isPlay) "▶" else "${sc + 1}",
+                                                color = Color.Black,
+                                                fontSize = 9.sp,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (ui.selTrack == t.id && autoOpen) {
+                                Box(Modifier.fillMaxWidth().height(LANE_H).background(Pal.panel2.copy(alpha = 0.4f)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Row(Modifier.weight(1f)) {
-            if (Pal.live) { timelineBlock(); headersBlock() }
-            else { headersBlock(); timelineBlock() }
+            if (Pal.live) { timelineBlock(); launcherBlock(); headersBlock() }
+            else { headersBlock(); launcherBlock(); timelineBlock() }
         }
         ArrMiniMap(ui, vis, hs, dens)
     }
