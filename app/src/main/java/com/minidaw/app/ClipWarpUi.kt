@@ -454,7 +454,6 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
     }
     Text("${clip.markers.size} warp marker(s) • ${trBeats.size} transient(s) • ${L("длина", "length")} ${String.format(java.util.Locale.US, "%.2f", len)} ${L("долей", "beats")} • ${L("колесо / тянуть линейку вниз = масштаб", "wheel / drag ruler down = zoom")}", color = Pal.dim, fontSize = 9.sp)
     }
-}
 
 @Composable
 private fun ClipParams(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
