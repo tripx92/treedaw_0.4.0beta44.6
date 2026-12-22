@@ -65,9 +65,14 @@ private class StrudelHighlight(val active: List<IntArray>) : VisualTransformatio
 @Composable
 fun SynthCodeView(ui: UiState) {
     val t = ui.selectedTrack; val s = ui.selScene
-    Column(Modifier.fillMaxSize().background(Pal.bg).verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    var inspector by remember { mutableStateOf(true) }
+    var showRack by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Pal.bg).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (t == null || s < 0) { Text("Select a track in SESSION", color = Pal.dim, fontSize = 12.sp); return@Column }
-        if (!t.isInst) { Text(L("${t.name}: аудиодорожка - стойка устройств (Strudel доступен на MIDI-дорожках)", "${t.name}: audio track - device rack (Strudel is available on MIDI tracks)"), color = Pal.dim, fontSize = 12.sp); DeviceRack(ui, t); return@Column }
+        if (!t.isInst) {
+            Text(L("${t.name}: аудиодорожка (Strudel доступен на MIDI-дорожках)", "${t.name}: audio track (Strudel is available on MIDI tracks)"), color = Pal.dim, fontSize = 11.sp)
+            DeviceRack(ui, t); return@Column
+        }
         val clip = t.clips[s]
         var tv by remember(t.id, s) { mutableStateOf(TextFieldValue(clip.code.ifEmpty { examples[0] })) }
         var err by remember(t.id, s) { mutableStateOf("") }
@@ -75,42 +80,75 @@ fun SynthCodeView(ui: UiState) {
         fun eval() { err = ui.runStrudel(t, s, tv.text); if (err.isEmpty()) { if (!ui.playing) Native.c(Native.OP_PLAY); ui.press(t, s) } }
         var guide by remember { mutableStateOf(false) }
         if (guide) StrudelGuideDialog(onClose = { guide = false }) { code -> tv = TextFieldValue(code); guide = false; eval() }
-        // ---- терминал
-        Text("STRUDEL  ›  ${t.name}  ›  slot ${s + 1}", color = Pal.orange, fontSize = 11.sp)
-        val active by remember(t.id, s) { derivedStateOf {
-            ui.tick
-            if (t.playing != s || compiled.error.isNotEmpty() || clip.code != tv.text) emptyList<IntArray>() else {
-                val pos = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4] * compiled.lenBeats
-                val out = ArrayList<IntArray>()
-                for (i in 0 until compiled.count) { val st = compiled.notes[i * 4]; val ln = maxOf(compiled.notes[i * 4 + 1], 0.25f); if (pos >= st && pos < st + ln) out.add(intArrayOf(compiled.spans[i * 2], compiled.spans[i * 2 + 1])) }
-                out
-            } } }
-        Box(Modifier.fillMaxWidth().heightIn(min = 90.dp).background(Brush.verticalGradient(listOf(Color(0xFF06131A), Color(0xFF0A0F16)))).border(1.dp, Pal.line).padding(8.dp)) {
-            BasicTextField(tv, { tv = it }, Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && (e.isCtrlPressed || e.isMetaPressed)) { eval(); true } else false },
-                textStyle = TextStyle(color = HPal.text, fontFamily = FontFamily.Monospace, fontSize = 14.sp), cursorBrush = Brush.verticalGradient(listOf(HPal.orange, HPal.orange)),
-                visualTransformation = StrudelHighlight(active))
+
+        // Единая компактная верхняя полоса Strudel Studio (как в Clip View)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("STRUDEL  ›  ${t.name}  ›  slot ${s + 1}", color = Pal.orange, fontSize = 12.sp)
+            Btn("EVAL ▶", true, Modifier.width(68.dp).height(26.dp), Pal.orange) { eval() }
+            Btn("⏹", false, Modifier.width(30.dp).height(26.dp), Pal.red) { ui.stopTrack(t) }
+            Btn(if (inspector) "◀ Inspector" else "Inspector ▶", inspector, Modifier.width(88.dp).height(26.dp), Pal.blue) { inspector = !inspector }
+            Btn(if (showRack) "▼ Devices" else "▶ Devices", showRack, Modifier.width(78.dp).height(26.dp), Pal.green) { showRack = !showRack }
+            Btn("Freeze → MIDI", clip.code.isNotEmpty(), Modifier.width(92.dp).height(26.dp)) { clip.code = ""; clip.name = "MIDI ${s + 1}" }
+            if (clip.type == 2) Btn(L("Ноты ↗", "Notes ↗"), false, Modifier.width(62.dp).height(26.dp), Pal.blue) { ui.tab = 2 }
+            Btn("Guide", false, Modifier.width(52.dp).height(26.dp), Pal.blue) { guide = true }
         }
-        if (err.isNotEmpty()) Text("⚠ $err", color = Pal.red, fontSize = 11.sp)
-        else if (compiled.error.isNotEmpty() && tv.text.isNotBlank()) Text("… ${compiled.error}", color = Pal.dim, fontSize = 10.sp)
-        else Text("${compiled.count} events • ${compiled.lenBeats / 4} cycle(s) • Ctrl+Enter = Eval", color = Pal.dim, fontSize = 10.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Btn("EVAL ▶", false, Modifier.width(70.dp).height(28.dp), Pal.orange, Pal.orange) { eval() }
-            Btn("Stop", false, Modifier.width(48.dp).height(28.dp)) { ui.stopTrack(t) }
-            Btn("Freeze → MIDI", clip.code.isNotEmpty(), Modifier.width(96.dp).height(28.dp)) { clip.code = ""; clip.name = "MIDI ${s + 1}" }
-            Chooser(presetNames, 0, { if (it > 0) tv = TextFieldValue(presetCodes[it]) }, Modifier.width(230.dp))
-            Btn("Guide / Справка", false, Modifier.width(120.dp).height(28.dp), Pal.blue, Pal.blue) { guide = true }
+
+        // Основная рабочая область: слева компактный инспектор, справа просторный редактор паттерна на всю высоту
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (inspector) {
+                Column(
+                    Modifier.width(236.dp).fillMaxHeight().background(Pal.panel, androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                        .border(1.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                        .verticalScroll(rememberScrollState()).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("PATTERN INSPECTOR", color = Pal.orange, fontSize = 10.sp)
+                    Chooser(presetNames, 0, { if (it > 0) tv = TextFieldValue(presetCodes[it]) }, Modifier.fillMaxWidth())
+                    Text(
+                        if (err.isNotEmpty()) "⚠ $err"
+                        else if (compiled.error.isNotEmpty() && tv.text.isNotBlank()) "… ${compiled.error}"
+                        else "${compiled.count} events · ${compiled.lenBeats / 4} cycle(s)
+Ctrl+Enter = Eval",
+                        color = if (err.isNotEmpty()) Pal.red else Pal.dim,
+                        fontSize = 10.sp
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+                    Text("QUICK SNIPPETS", color = Pal.dim, fontSize = 9.sp)
+                    for ((idx, name) in basicNames.withIndex()) {
+                        Btn(name, false, Modifier.fillMaxWidth().height(24.dp)) { tv = TextFieldValue(examples[idx]); eval() }
+                    }
+                }
+            }
+            val active by remember(t.id, s) { derivedStateOf {
+                ui.tick
+                if (t.playing != s || compiled.error.isNotEmpty() || clip.code != tv.text) emptyList<IntArray>() else {
+                    val pos = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4] * compiled.lenBeats
+                    val out = ArrayList<IntArray>()
+                    for (i in 0 until compiled.count) { val st = compiled.notes[i * 4]; val ln = maxOf(compiled.notes[i * 4 + 1], 0.25f); if (pos >= st && pos < st + ln) out.add(intArrayOf(compiled.spans[i * 2], compiled.spans[i * 2 + 1])) }
+                    out
+                }
+            } }
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .background(Color(0xFF1A1D23), androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .border(1.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .padding(10.dp)
+            ) {
+                BasicTextField(
+                    tv, { tv = it },
+                    Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && (e.isCtrlPressed || e.isMetaPressed)) { eval(); true } else false
+                    },
+                    textStyle = TextStyle(color = Color(0xFFE6EDF3), fontFamily = FontFamily.Monospace, fontSize = 15.sp, lineHeight = 21.sp),
+                    cursorBrush = Brush.verticalGradient(listOf(Pal.orange, Pal.orange)),
+                    visualTransformation = StrudelHighlight(active)
+                )
+            }
         }
-        // ---- ноты редактируются в CLP
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("NOTES", color = Pal.dim, fontSize = 10.sp)
-            if (clip.empty) Btn("New MIDI clip", false, Modifier.width(100.dp).height(26.dp)) { ui.newMidiClip(t, s) }
-            else if (clip.type == 2) Btn(L("Открыть ноты в CLP", "Open notes in CLP"), false, Modifier.width(170.dp).height(26.dp), Pal.orange) { ui.tab = 2 }
-            if (clip.type == 2 && clip.code.isNotEmpty()) Text(L("ноты Strudel — только просмотр", "Strudel notes are read-only"), color = Pal.dim, fontSize = 9.sp)
+        if (showRack) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (ui.busSel >= 0) BusDeviceView(ui) else DeviceRack(ui, t)
+            }
         }
-        if (ui.busSel >= 0) BusDeviceView(ui) else DeviceRack(ui, t)
-        if (ui.busSel < 0 && t.isInst && t.instType == 7) WavetablePanel(ui, t)
-        if (ui.busSel < 0 && t.isInst && t.instType == 9) GenomePanel(ui, t)
-        if (ui.busSel < 0 && t.isInst && t.instType == 10) DrumSynthPanel(ui, t)
     }
 }

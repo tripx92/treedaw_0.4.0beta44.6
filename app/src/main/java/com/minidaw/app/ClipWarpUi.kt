@@ -67,7 +67,6 @@ fun ClipWarpView(ui: UiState) {
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
         ClipToolbar(ui, t, s, clip)
-        if (clip.type == 1 || clip.type == 2) LiveClipStrip(ui, t, s, clip)
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -420,40 +419,38 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
             drawRect(Pal.orange.copy(alpha = 0.8f), Offset(vs / len * W, H - 5f), androidx.compose.ui.geometry.Size(W / zoom, 5f))
         }
     }
-    // панель точной подстройки выбранного маркера
+    // Единая компактная полоса инструментов маркеров и обрезки под волной
     val hasSel = sel in clip.markers.indices
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (hasSel) L("Маркер ${sel + 1}", "Marker ${sel + 1}") else if (selB != 0) arrayOf("", "Start", "End", "Loop Start", "Loop End")[selB] else L("не выбрано", "nothing selected"), color = if (hasSel) Pal.yellow else if (selB != 0) Pal.green else Pal.dim, fontSize = 10.sp, modifier = Modifier.width(78.dp))
-        Btn(if (cursor >= 0f) "+ Marker" else "+ Anchor 0", false, Modifier.weight(1.6f).height(28.dp), Pal.green) {
-            addMarkerAt(if (cursor >= 0f) cursor else 0f)    // в позицию белого курсора, без курсора - в начало клипа
-        }
-        Btn("◀ −1/16", false, Modifier.weight(1.3f).height(32.dp)) { nudge(-0.0625f) }
-        Btn("+1/16 ▶", false, Modifier.weight(1.3f).height(32.dp)) { nudge(0.0625f) }
-        Btn("Snap to Transient", false, Modifier.weight(2.2f).height(28.dp), Pal.yellow) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (hasSel) L("M${sel + 1}", "M${sel + 1}")
+            else if (selB != 0) arrayOf("", "Start", "End", "Loop S", "Loop E")[selB]
+            else if (cursor >= 0f) fmtBeat(cursor)
+            else L("Маркеры:", "Markers:"),
+            color = if (hasSel) Pal.yellow else if (selB != 0) Pal.green else Pal.dim,
+            fontSize = 10.sp,
+            modifier = Modifier.width(54.dp)
+        )
+        Btn(if (cursor >= 0f) "+ Marker" else "+ Anchor", false, Modifier.width(66.dp).height(24.dp), Pal.green) { addMarkerAt(if (cursor >= 0f) cursor else 0f) }
+        Btn("◀ −1/16", false, Modifier.width(54.dp).height(24.dp)) { nudge(-0.0625f) }
+        Btn("+1/16 ▶", false, Modifier.width(54.dp).height(24.dp)) { nudge(0.0625f) }
+        Btn("Snap", false, Modifier.width(42.dp).height(24.dp), Pal.yellow) {
             val i = sel; if (i in clip.markers.indices && trBeats.isNotEmpty()) { val m = clip.markers[i]; val tb = trBeats.minByOrNull { abs(it - m.second) }!!; clip.markers[i] = m.first to tb; ui.pushMarkers(t, s) }
         }
-        Btn("Delete Marker", false, Modifier.weight(2f).height(28.dp), Pal.red) { val i = sel; if (i in clip.markers.indices) { clip.markers.removeAt(i); sel = -1; ui.pushMarkers(t, s) } }
-        Btn("Reset Warping", false, Modifier.weight(2f).height(28.dp), Pal.red) { clip.markers.clear(); sel = -1; ui.pushMarkers(t, s) }
-    }
-    // обрезка: курсор ставится тапом по волне
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (cursor >= 0f) L("Курсор ${fmtBeat(cursor)}", "Cursor ${fmtBeat(cursor)}") else L("тап по волне — курсор", "tap wave = cursor"), color = if (cursor >= 0f) Color.White else Pal.dim, fontSize = 10.sp, modifier = Modifier.width(78.dp))
-        Btn(L("◀ Начало тут", "◀ Start here"), false, Modifier.weight(2f).height(28.dp), Pal.green) { if (cursor >= 0f) { ui.trimStartAt(t, s, cursor); cursor = -1f } else ui.message = L("Сначала тапните по волне, чтобы поставить курсор", "Tap the waveform first to place the cursor") }
-        Btn(L("Конец тут ▶", "End here ▶"), false, Modifier.weight(2f).height(28.dp), Pal.red) { if (cursor >= 0f) { ui.trimEndAt(t, s, cursor); cursor = -1f } else ui.message = L("Сначала тапните по волне, чтобы поставить курсор", "Tap the waveform first to place the cursor") }
-        if (clip.type == 1) Btn(L("Петля тут", "Loop here"), loopSt >= 0f && loopSt > 0.001f, Modifier.weight(2f).height(28.dp), Pal.blue) {
-            if (cursor >= 0f && cursor <= len - 0.25f) { ui.setClip(t, s, Native.C_LSTART, cursor); cursor = -1f } else if (cursor < 0f) ui.setClip(t, s, Native.C_LSTART, 0f) else ui.message = L("Курсор слишком близко к концу", "Cursor too close to the end")
+        Btn("Del", false, Modifier.width(34.dp).height(24.dp), Pal.red) { val i = sel; if (i in clip.markers.indices) { clip.markers.removeAt(i); sel = -1; ui.pushMarkers(t, s) } }
+        Btn("Reset", false, Modifier.width(44.dp).height(24.dp), Pal.red) { clip.markers.clear(); sel = -1; ui.pushMarkers(t, s) }
+        Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
+        Btn(L("◀ Старт", "◀ Start"), false, Modifier.width(56.dp).height(24.dp), Pal.green) { if (cursor >= 0f) { ui.trimStartAt(t, s, cursor); cursor = -1f } else ui.message = L("Кликните по волне для курсора", "Click waveform to place cursor") }
+        Btn(L("Конец ▶", "End ▶"), false, Modifier.width(56.dp).height(24.dp), Pal.red) { if (cursor >= 0f) { ui.trimEndAt(t, s, cursor); cursor = -1f } else ui.message = L("Кликните по волне для курсора", "Click waveform to place cursor") }
+        if (clip.type == 1) Btn(L("Петля", "Loop"), loopSt >= 0f && loopSt > 0.001f, Modifier.width(46.dp).height(24.dp), Pal.blue) {
+            if (cursor >= 0f && cursor <= len - 0.25f) { ui.setClip(t, s, Native.C_LSTART, cursor); cursor = -1f } else if (cursor < 0f) ui.setClip(t, s, Native.C_LSTART, 0f)
         }
-        Btn("÷2", false, Modifier.weight(1f).height(28.dp), Pal.orange) { ui.scaleClipLen(t, s, 0.5f) }
-        Btn("×2", false, Modifier.weight(1f).height(28.dp), Pal.orange) { ui.scaleClipLen(t, s, 2f) }
+        Btn("÷2", false, Modifier.width(28.dp).height(24.dp), Pal.orange) { ui.scaleClipLen(t, s, 0.5f) }
+        Btn("×2", false, Modifier.width(28.dp).height(24.dp), Pal.orange) { ui.scaleClipLen(t, s, 2f) }
+        Btn("Re-detect", false, Modifier.width(64.dp).height(24.dp)) { Native.detectTransients(t.id, s, 0.5f); ui.message = L("Транзиенты пересчитаны", "Transients re-detected") }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Btn("Loop", loopOn, Modifier.weight(1f).height(28.dp), Pal.green) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f) }
-        Btn("Crop", false, Modifier.weight(1f).height(28.dp), Pal.orange) { ui.cropClip(t, s) }
-        Btn("Duplicate Loop", false, Modifier.weight(2f).height(28.dp), Pal.orange) { ui.duplicateLoop(t, s) }
-        Btn("Re-detect", false, Modifier.weight(1.4f).height(28.dp)) { Native.detectTransients(t.id, s, 0.5f); ui.message = L("Транзиенты пересчитаны", "Transients re-detected") }
     }
-    Text("${clip.markers.size} warp marker(s) • ${trBeats.size} transient(s) • ${L("длина", "length")} ${String.format(java.util.Locale.US, "%.2f", len)} ${L("долей", "beats")} • ${L("колесо / тянуть линейку вниз = масштаб", "wheel / drag ruler down = zoom")}", color = Pal.dim, fontSize = 9.sp)
-    }
+}
 
 @Composable
 private fun ClipParams(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
