@@ -52,16 +52,25 @@ object LiveUi {
 
 val IO_H = 62.dp
 
-/** Шкала дБ рядом с фейдером (0, 12, 24, 36, 48, 60 - как на референсе). */
+/** Шкала дБ рядом с фейдером (адаптивно к высоте: цифры никогда не наезжают друг на друга и не обрезаются). */
 @Composable
 fun DbScale(modifier: Modifier = Modifier) {
-    val paint = remember { android.graphics.Paint().apply { color = 0xFF6C8794.toInt(); textSize = 26f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.RIGHT } }
+    val paint = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.RIGHT } }
     Canvas(modifier) {
         val h = size.height
+        if (h < 18f) return@Canvas
+        paint.color = if (Pal.live) 0xFF222222.toInt() else 0xFF6C8794.toInt()
+        paint.textSize = 9.sp.toPx()
+        val minGap = paint.textSize * 1.15f
+        var lastY = -1000f
         for (db in intArrayOf(0, 12, 24, 36, 48, 60)) {
-            val y = h * (1f - (60f - db + 0f) / 66f).coerceIn(0f, 1f)
+            val y = h * (1f - (60f - db) / 66f).coerceIn(0f, 1f)
             drawLine(Pal.dim, Offset(size.width - 3f, y), Offset(size.width, y), 1f)
-            drawContext.canvas.nativeCanvas.drawText(if (db == 0) "0" else "$db", size.width - 6f, (y + 7f).coerceIn(14f, h), paint)
+            val ty = (y + paint.textSize * 0.35f).coerceIn(paint.textSize, h - 1f)
+            if (ty - lastY >= minGap) {
+                drawContext.canvas.nativeCanvas.drawText("$db", size.width - 5f, ty, paint)
+                lastY = ty
+            }
         }
     }
 }
@@ -180,7 +189,7 @@ fun DetailStrip(ui: UiState) {
                 c != null && !c.empty -> "${t.name} · ${c.name} · " + (if (c.type == 2) L("MIDI ${c.lenBeats / 4f} т., ${c.notes} нот", "MIDI ${c.lenBeats / 4f} bars, ${c.notes} notes") else String.format(java.util.Locale.US, "%.1f bpm, %.1f " + L("т.", "bars"), c.srcBpm, c.lenBeats / 4f))
                 else -> "${t.name} · " + L("сцена", "scene") + " ${ui.selScene + 1}: " + L("пустой слот", "empty slot")
             }
-            Text(txt, color = Pal.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(txt, color = Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Btn("CLIP", LiveUi.detailMode == 0, Modifier.width(60.dp).fillMaxHeight(), Pal.orange) { LiveUi.detailMode = 0 }
             Btn("DEVICE", LiveUi.detailMode == 1, Modifier.width(70.dp).fillMaxHeight(), Pal.orange) { LiveUi.detailMode = 1 }
             Btn("MIX", LiveUi.detailMode == 2, Modifier.width(52.dp).fillMaxHeight(), Pal.orange) { LiveUi.detailMode = 2 }
