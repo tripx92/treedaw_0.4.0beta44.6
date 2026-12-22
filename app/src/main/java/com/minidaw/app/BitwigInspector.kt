@@ -88,12 +88,12 @@ fun BitwigInspector(ui: UiState, modifier: Modifier = Modifier) {
                         Knob("Send B", t.cfg[6], "${(t.cfg[6] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f, knob = 38.dp)
                     }
                     if (!t.isGroup) {
-                        val ms = ((t.cfg[11] - 0.5f) * 200f).roundToInt()
+                        val ms = t.cfg[173].roundToInt()
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Delay", color = Pal.dim, fontSize = 9.sp)
-                            Btn("−", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[11] - 0.005f).coerceIn(0f, 1f)) }
+                            Btn("−", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[173] - 1f).coerceIn(-100f, 100f)) }
                             Text("$ms ms", color = Pal.text, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            Btn("+", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[11] + 0.005f).coerceIn(0f, 1f)) }
+                            Btn("+", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[173] + 1f).coerceIn(-100f, 100f)) }
                         }
                     }
                 }

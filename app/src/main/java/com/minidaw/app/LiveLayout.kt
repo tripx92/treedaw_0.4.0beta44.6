@@ -128,7 +128,7 @@ fun DetailStrip(ui: UiState) {
         }, contentAlignment = Alignment.Center) { Box(Modifier.width(44.dp).height(3.dp).background(Pal.dim, RoundedCornerShape(2.dp))) }
         Row(Modifier.weight(1f).fillMaxWidth()) {
             // Левая панель Info View в стиле Ableton Live 11
-            if (Help.infoOpen) {
+            if (false && Help.infoOpen) {
                 Column(
                     Modifier.width(214.dp).fillMaxHeight().background(Pal.panel2).padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
