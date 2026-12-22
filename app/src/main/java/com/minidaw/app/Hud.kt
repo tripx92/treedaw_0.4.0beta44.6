@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -39,7 +40,7 @@ import kotlin.math.*
 object HudMod { const val SPECTRUM = 0; const val SPECTROGRAM = 1; const val WAVE = 2; const val LOUD = 3; const val STEREO = 4; const val SCOPE = 5; const val VU = 6
     val names = listOf("SPECTRUM", "SPECTROGRAM", "WAVEFORM", "LOUDNESS", "STEREO", "SCOPE", "VU")
     val bar = intArrayOf(SPECTROGRAM, WAVE, LOUD, STEREO, VU, SCOPE, SPECTRUM)
-    val barWeights = floatArrayOf(1.2f, 1.5f, 1.0f, 0.8f, 1.0f, 1.2f, 2.4f)
+    val barWeights = floatArrayOf(1.1f, 1.6f, 0.95f, 0.85f, 0.95f, 1.15f, 2.8f)
     val quad = intArrayOf(SPECTRUM, WAVE, STEREO, LOUD) }
 
 /** Состояние телеметрии: все измерения считает C++ (Meters.h), здесь только опрос и настройки. */
@@ -302,7 +303,7 @@ private fun BoxScope.LoudView(ui: UiState, h: HudState, detail: Boolean) {
     val s = h.stats
     Canvas(Modifier.fillMaxSize()) { ui.tick; drawLevels(s, detail) }
     if (!detail) {
-        Text(fmtL(s[0]) + "LUFS", color = if (s[3] > -1f || s[2] > h.lufsTargets[h.lufsTgt] + 1f) HPal.red else Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.Center).background(Color(0xFF2A2A2A)).padding(horizontal = 3.dp))
+        Text(fmtL(s[0]) + " LUFS", color = if (s[3] > -1f || s[2] > h.lufsTargets[h.lufsTgt] + 1f) HPal.red else Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.Center).background(Color(0xFF14161B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
     } else {
         Column(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
             Text("M  " + fmtL(s[0]) + " LUFS", color = Color.White, fontSize = 12.sp)
@@ -357,7 +358,9 @@ private fun DrawScope.drawSpectrum(h: HudState, detail: Boolean) {
     for (i in 0 until n) { val x = (i + 0.5f) / n * w; val y = yOf(s[i]); fill.lineTo(x, y); if (i == 0) line.moveTo(x, y) else line.lineTo(x, y)
         val yp = yOf(s[n + i]); if (i == 0) hold.moveTo(x, yp) else hold.lineTo(x, yp) }
     fill.lineTo(w, ht); fill.close()
-    if (h.fill) drawPath(fill, HPal.orange.copy(alpha = 0.18f)); drawPath(hold, Color.White.copy(alpha = 0.35f), style = Stroke(1f)); drawPath(line, HPal.orange, style = Stroke(1.35f * density))
+    if (h.fill) drawPath(fill, Brush.verticalGradient(listOf(Color(0xFFFF6B4A).copy(alpha = 0.72f), Color(0xFFFF2E93).copy(alpha = 0.52f), Color(0xFF5B3EFF).copy(alpha = 0.35f), Color(0xFF1A1E36).copy(alpha = 0.18f))))
+    drawPath(hold, Color.White.copy(alpha = 0.45f), style = Stroke(1f))
+    drawPath(line, Color(0xFFFF9E7D), style = Stroke(1.45f * density))
     if (h.specChannel == 5) {   // M + S: вторая кривая (Side) другим цветом, полупрозрачная
         val sf = h.pth(3); val sl = h.pth(4); sf.moveTo(0f, ht)
         for (i in 0 until n) { val x = (i + 0.5f) / n * w; val y = yOf(s[3 * n + 5 + i]); sf.lineTo(x, y); if (i == 0) sl.moveTo(x, y) else sl.lineTo(x, y) }

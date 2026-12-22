@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.*
 
 /** Цвета слотов модуляторов M1..M4: дуга вокруг ручки и подсветка привязки. */
@@ -369,13 +371,56 @@ private fun ReverbGraph(p: FloatArray) {
 }
 
 // ------------------------------------------------------------------ карточки устройств
+
+@Composable
+private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> Unit) {
+    val c = t.cfg; val type = c[17 + slot].toInt()
+    if (type < 0) { onClose(); return }
+    val p = FloatArray(8) { c[41 + slot * 8 + it] }
+    val title = Names.fx.getOrElse(type) { "Effect" }
+    LiveDialog("$title — ${t.name}", onClose, accent = Pal.yellow, width = 620.dp, actions = {
+        Btn(L("Закрыть", "Close"), true, Modifier.width(76.dp).height(26.dp), Pal.orange) { onClose() }
+    }) {
+        when (type) {
+            0 -> FilterGraph(ui, t, slot, p)
+            2 -> EqGraph(ui, t, slot, p)
+            1 -> CompGraph(ui, t, slot, p, true)
+            11 -> CompGraph(ui, t, slot, p, false)
+            8 -> DelayGraph(p)
+            9 -> ReverbGraph(p)
+            17 -> OttPanel(ui, t, slot)
+            18 -> MultiFxPanel(ui, t, slot)
+            19 -> DisperserPanel(ui, t, slot, p)
+            20 -> MorphRackPanel(ui, t, slot, p)
+            21 -> BeatRepeatPanel(ui, t, slot, p)
+            22 -> VocalStripPanel(ui, t, slot)
+            23 -> Eq8Panel(ui, t, slot)
+            24 -> LoopletPanel(ui, t, slot)
+            25 -> MbRackPanel(ui, t, slot)
+            else -> FxRichDisplay(ui, t, slot, type, p)
+        }
+        val names = Names.fxParams.getOrNull(type) ?: emptyList()
+        if (names.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (i in names.indices) {
+                    val v = p[i]; val set = { x: Float -> ui.setFx(t, slot, i, x) }
+                    Knob(names[i], v, fxText(type, i, v), Pal.yellow, set, edit = fxEdit(type, i, v, set), knob = 46.dp)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     val c = t.cfg; val type = c[17 + slot].toInt(); val on = c[21 + slot] > 0.5f
     val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
     val p = FloatArray(8) { c[41 + slot * 8 + it] }
+    var expanded by remember(t.id, slot) { mutableStateOf(false) }
+    if (expanded && type >= 0) FxExpandedDialog(ui, t, slot) { expanded = false }
     DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25) 430.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
         Chooser(listOf("— empty —") + Names.fx, type + 1, { ui.setFxType(t, slot, it - 1) }, Modifier.width(104.dp))
+        if (type >= 0) Btn("⤢", false, Modifier.size(22.dp), Pal.blue) { expanded = true }
     }) {
         if (type < 0) { Text(L("Пустой слот: выберите эффект", "Empty slot: pick an effect"), color = Pal.dim, fontSize = 10.sp); return@DeviceCard }
         when (type) { 0 -> FilterGraph(ui, t, slot, p); 2 -> EqGraph(ui, t, slot, p); 1 -> CompGraph(ui, t, slot, p, true); 11 -> CompGraph(ui, t, slot, p, false); 8 -> DelayGraph(p); 9 -> ReverbGraph(p) }
@@ -807,18 +852,48 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
     val activeFx = (0 until 4).filter { c[17 + it].toInt() >= 0 }
     val firstFreeFx = (0 until 4).firstOrNull { c[17 + it].toInt() < 0 }
     val rackScroll = rememberScrollState()
+    val rackScope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ModStrip(ui, t)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("DEVICE RACK", color = Pal.orange, fontSize = 10.sp)
             if (rackScroll.maxValue > 0) {
-                val frac = (rackScroll.value.toFloat() / rackScroll.maxValue.toFloat()).coerceIn(0f, 1f)
-                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Pal.line.copy(alpha = 0.45f))) {
-                    Box(Modifier.fillMaxWidth(0.35f).fillMaxHeight().offset(x = (frac * 180f).dp).background(Pal.orange, RoundedCornerShape(2.dp)))
+                BoxWithConstraints(
+                    Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp))
+                        .background(Pal.panel2).border(0.5.dp, Pal.line, RoundedCornerShape(5.dp))
+                        .pointerInput(rackScroll.maxValue) {
+                            detectHorizontalDragGestures { ch, _ ->
+                                ch.consume()
+                                val frac = (ch.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                rackScope.launch { rackScroll.scrollTo((frac * rackScroll.maxValue).roundToInt()) }
+                            }
+                        }
+                        .pointerInput(rackScroll.maxValue) {
+                            detectTapGestures { o ->
+                                val frac = (o.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                rackScope.launch { rackScroll.scrollTo((frac * rackScroll.maxValue).roundToInt()) }
+                            }
+                        }
+                ) {
+                    val thumbW = (maxWidth * 0.32f).coerceAtLeast(36.dp)
+                    val travel = (maxWidth - thumbW).coerceAtLeast(0.dp)
+                    val frac = (rackScroll.value.toFloat() / rackScroll.maxValue.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    Box(Modifier.offset(x = travel * frac).width(thumbW).fillMaxHeight().background(Pal.orange, RoundedCornerShape(5.dp)))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rackScroll), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Top) {
+        Row(
+            Modifier.fillMaxWidth()
+                .mouseButtons(onWheel = { dy, _ ->
+                    if (MouseMods.shift || rackScroll.maxValue > 0) {
+                        rackScope.launch { rackScroll.scrollTo((rackScroll.value + dy * 70f).roundToInt().coerceIn(0, rackScroll.maxValue)) }
+                        true
+                    } else false
+                })
+                .horizontalScroll(rackScroll),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Top
+        ) {
             if (t.isInst) {
                 if (t.instType < 0) {
                     DropDeviceZone("Drop Instrument Here", L("Выберите синтезатор или сэмплер для этой MIDI-дорожки.", "Pick a synthesizer or sampler for this MIDI track."), Pal.orange, listOf(L("+ Выбрать инструмент…", "+ Select Instrument…")) + Names.inst, { ui.setInstType(t, it) })
