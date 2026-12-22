@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.*
 
 internal fun hasCustomFxPanel(type: Int): Boolean =
-    type in intArrayOf(0, 1, 2, 8, 9, 11, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26)
+    type in intArrayOf(0, 1, 2, 8, 9, 11, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27)
 
 @Composable
 internal fun FxRichDisplay(ui: UiState, t: TrackUi, slot: Int, type: Int, p: FloatArray) {

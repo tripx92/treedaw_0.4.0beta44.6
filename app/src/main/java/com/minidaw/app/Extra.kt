@@ -198,7 +198,7 @@ fun UiState.sessionToJson(): String {
         val fxa = JSONArray()
         for (s in 0 until 32) {
             val ty = c[fxTypeIdx(s)].toInt(); if (ty < 0) { fxa.put(JSONObject.NULL); continue }
-            fxa.put(JSONObject().put("t", ty).put("on", c[fxOnIdx(s)] > 0.5f).put("p", JSONArray().apply { for (q in 0 until 8) put(c[fxParamIdx(s, q)].toDouble()) }).put("x", JSONArray().apply { for (q in 0 until 8) put(c[fxExtIdx(s, q)].toDouble()) }).also { jo -> if (ty >= 18) { val b = FloatArray(136); Native.fxExt(t.id, s, b); jo.put("xm", JSONArray().apply { for (q in 0 until 126) put(b[q].toDouble()) }) } })
+            fxa.put(JSONObject().put("t", ty).put("on", c[fxOnIdx(s)] > 0.5f).put("p", JSONArray().apply { for (q in 0 until 8) put(c[fxParamIdx(s, q)].toDouble()) }).put("x", JSONArray().apply { for (q in 0 until 8) put(c[fxExtIdx(s, q)].toDouble()) }).also { jo -> if (ty >= 18) { val pq = ty == PRO_EQ_TYPE; val b = FloatArray(if (pq) Pq.STATE_N else 136); Native.fxExt(t.id, s, b); if (pq) b[Pq.G_SOLO] = 0f; jo.put("xm", JSONArray().apply { for (q in 0 until (if (pq) Pq.STATE_N else 126)) put(b[q].toDouble()) }) } })
         }
         o.put("fx", fxa); o.put("strip", JSONArray().apply { for (q in 12..15) put(c[q].toDouble()) })
         o.put("mods", JSONArray().apply { for (s in 0 until 4) put(JSONArray().apply { for (q in 0 until 13) put(c[80 + s * 13 + q].toDouble()) }) })
@@ -270,7 +270,7 @@ private fun UiState.applyFxJson(t: TrackUi, sl: Int, fo: JSONObject, pendingSc: 
         val v = xa.optDouble(q).toFloat()
         if (q == 0 && ty == 1 && v >= 1f) { if (setType) pendingSc.add(Triple(t, sl, v.toInt() - 1)) } else setFxExt(t, sl, q, v)
     }
-    fo.optJSONArray("xm")?.let { xm -> for (q in 0 until minOf(126, xm.length())) setFxExt(t, sl, q, xm.optDouble(q).toFloat()) }
+    fo.optJSONArray("xm")?.let { xm -> for (q in 0 until minOf(if (ty == PRO_EQ_TYPE) Pq.STATE_N else 126, xm.length())) setFxExt(t, sl, q, xm.optDouble(q).toFloat()) }
     if (ty == 21) setFxExt(t, sl, 5, 0f)   // Hold Repeat никогда не восстанавливается зажатым
     bypassFx(t, sl, fo.optBoolean("on", true))
 }
@@ -417,7 +417,8 @@ fun UiState.loadSessionJson(text: String) {
                 if (redo) { Native.setEffect(t.id, sl, want); delay(60) }
                 refreshTrack(t)
                 var diff = redo; val pa = fo.optJSONArray("p")
-                if (pa != null) for (q in 0 until minOf(8, pa.length())) if (abs(t.cfg[41 + sl * 8 + q] - pa.optDouble(q).toFloat()) > 0.001f) diff = true
+                if (pa != null) for (q in 0 until minOf(8, pa.length())) if (abs(t.cfg[fxParamIdx(sl, q)] - pa.optDouble(q).toFloat()) > 0.001f) diff = true
+                if (want == PRO_EQ_TYPE) diff = true
                 if (diff) { applyFxJson(t, sl, fo, pendingSc, false); delay(30) }
             }
         }

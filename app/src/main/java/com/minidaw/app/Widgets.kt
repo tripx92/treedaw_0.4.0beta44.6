@@ -112,10 +112,11 @@ fun LiveDialog(
     onDismiss: () -> Unit,
     accent: Color = Pal.orange,
     width: androidx.compose.ui.unit.Dp = 360.dp,
+    wide: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = if (wide) wideDialogProperties() else androidx.compose.ui.window.DialogProperties()) {
         Column(
             Modifier.widthIn(max = width).fillMaxWidth()
                 .clip(RoundedCornerShape(4.dp))

@@ -179,6 +179,7 @@ internal fun fxText(type: Int, i: Int, v: Float): String {
     val us = java.util.Locale.US
     if (type == 0 && i == 2) return FILTER_MODES[min(3, (v * 4f).toInt())]
     if (type == 1 && i == 1) return String.format(us, "%.1f:1", 1f + v * v * 19f)
+    if (type == PRO_EQ_TYPE && i == 0) return String.format(us, "%+.1f dB", (v - 0.5f) * 48f)
     if (type == 8 && i == 0) return DELAY_DIVS[min(6, (v * 7f).toInt())]
     stageFxText(type, i, v)?.let { return it }
     val m = pmap(type, i)
@@ -188,6 +189,7 @@ internal fun fxText(type: Int, i: Int, v: Float): String {
 internal fun fxEdit(type: Int, i: Int, v: Float, set: (Float) -> Unit): NumEdit {
     if (type == 1 && i == 1) { val r = 1f + v * v * 19f; return NumEdit(r, 1f, 20f, ":1", 1, 1f, 0.1f) { x -> set(sqrt(((x - 1f) / 19f).coerceIn(0f, 1f))) } }
     if (type == 19 && i == 0) return NumEdit((1 + (v * 31f + 0.5f).toInt()).toFloat(), 1f, 32f, "", 0, 1f, 1f) { x -> set(((x - 1f) / 31f).coerceIn(0f, 1f)) }
+    if (type == PRO_EQ_TYPE && i == 0) return NumEdit((v - 0.5f) * 48f, -24f, 24f, "dB", 1, 1f, 0.1f) { x -> set((x / 48f + 0.5f).coerceIn(0f, 1f)) }
     val m = pmap(type, i)
     if (m != null) return NumEdit(pmapVal(m, v), m.lo, m.hi, m.unit, m.dec, (m.hi - m.lo) / 20f, (m.hi - m.lo) / 200f) { x -> set(pmapInv(m, x)) }
     return NumEdit(v * 100f, 0f, 100f, "%", 0, 5f, 1f) { x -> set(x / 100f) }
@@ -378,7 +380,7 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
     if (type < 0) { onClose(); return }
     val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     val title = Names.fx.getOrElse(type) { "Effect" }
-    LiveDialog("$title — ${t.name}", onClose, accent = Pal.yellow, width = 620.dp, actions = {
+    LiveDialog("$title — ${t.name}", onClose, accent = Pal.yellow, width = if (type == PRO_EQ_TYPE) 780.dp else 620.dp, wide = type == PRO_EQ_TYPE, actions = {
         Btn(L("Закрыть", "Close"), true, Modifier.width(76.dp).height(26.dp), Pal.orange) { onClose() }
     }) {
         when (type) {
@@ -398,9 +400,10 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
             24 -> LoopletPanel(ui, t, slot)
             25 -> MbRackPanel(ui, t, slot)
             26 -> St4bPanel(ui, t, slot, p, null)
+            PRO_EQ_TYPE -> EqProPanel(ui, t, slot)
             else -> FxRichDisplay(ui, t, slot, type, p)
         }
-        val names = Names.fxParams.getOrNull(type) ?: emptyList()
+        val names = if (type == PRO_EQ_TYPE) emptyList() else Names.fxParams.getOrNull(type) ?: emptyList()
         if (names.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (i in names.indices) {
@@ -419,7 +422,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     var expanded by remember(t.id, slot) { mutableStateOf(false) }
     if (expanded && type >= 0) FxExpandedDialog(ui, t, slot) { expanded = false }
-    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25) 430.dp else if (type == 26) 352.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
+    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25 || type == PRO_EQ_TYPE) 430.dp else if (type == 26) 352.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
         Chooser(listOf("— empty —") + Names.fx, type + 1, { ui.setFxType(t, slot, it - 1) }, Modifier.width(104.dp))
         if (type >= 0) Btn("⤢", false, Modifier.size(22.dp), Pal.blue) { expanded = true }
     }) {
@@ -436,8 +439,9 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
         if (type == 24) LoopletPanel(ui, t, slot)
         if (type == 25) MbRackPanel(ui, t, slot)
         if (type == 26) { St4bPanel(ui, t, slot, p, bindCol); return@DeviceCard }
+        if (type == PRO_EQ_TYPE) ProEqMini(ui, t, slot)
         FxRichDisplay(ui, t, slot, type, p)
-        val names = Names.fxParams.getOrNull(type) ?: emptyList()
+        val names = if (type == PRO_EQ_TYPE) emptyList() else Names.fxParams.getOrNull(type) ?: emptyList()
         if (names.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (hasCustomFxPanel(type)) "Controls" else "Process & Output", fontSize = 9.sp, color = Pal.dim)

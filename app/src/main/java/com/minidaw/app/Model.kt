@@ -57,7 +57,7 @@ object Names {
     val release = listOf("None", "Stop", "Return", "Next", "Previous")
     val warp = listOf("Off", "Re-Pitch", "Beats", "Tones", "Texture", "Complex", "Complex Pro")
     val inst = listOf("Analog Poly", "Hybrid", "Wave Morph", "FM Four", "Drum Kit", "Sampler", "Pluck", "Wavetable", "Pure Sub", "Genome", "Drum Synth")
-    val fx = listOf("Filter", "Compressor", "EQ", "Saturator", "Bitcrush", "Chorus", "Phaser", "Flanger", "Delay", "Reverb", "Tremolo/Pan", "Gate", "Pump", "Utility", "Stutter", "Ring Mod", "Limiter", "OTT", "Multi-FX / OTT", "Phase Disperser", "Morph Rack", "Beat Repeat", "Vocal Strip", "EQ Eight", "Looplet", "MB / M-S Rack", "ST4B")
+    val fx = listOf("Filter", "Compressor", "EQ", "Saturator", "Bitcrush", "Chorus", "Phaser", "Flanger", "Delay", "Reverb", "Tremolo/Pan", "Gate", "Pump", "Utility", "Stutter", "Ring Mod", "Limiter", "OTT", "Multi-FX / OTT", "Phase Disperser", "Morph Rack", "Beat Repeat", "Vocal Strip", "EQ Eight", "Looplet", "MB / M-S Rack", "ST4B", "Pro-Q Studio")
     val modType = listOf("Off", "LFO", "Steps", "Env Follow", "Macro", "Velocity", "Clip Pos")
     val lfoShape = listOf("Sine", "Tri", "Saw", "Square", "S&H", "Smooth")
     val modTarget = listOf("Off", "Volume", "Pan", "Send A", "Send B", "Strip Cut", "FX Param", "Inst Param")
