@@ -492,6 +492,127 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     }
 }
 
+
+private fun wtMiniText(i: Int, v: Float): String {
+    val us = java.util.Locale.US
+    return when (i) {
+        3, 6 -> String.format(us, "%.0f ct", v * 100f)
+        7 -> { val hz = 25f * 720f.pow(v.coerceIn(0f, 1f)); if (hz >= 1000f) String.format(us, "%.2fk", hz / 1000f) else String.format(us, "%.0f Hz", hz) }
+        10, 11, 13 -> { val ms = 1f * 4000f.pow(v.coerceIn(0f, 1f)); if (ms >= 1000f) String.format(us, "%.2f s", ms / 1000f) else String.format(us, "%.0f ms", ms) }
+        15 -> faderDb(v) + " dB"
+        else -> String.format(us, "%.0f %%", v * 100f)
+    }
+}
+
+@Composable
+private fun WavetableMiniPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
+    val c = t.cfg
+    val posA = c[25 + 0].coerceIn(0f, 1f); val posB = c[25 + 1].coerceIn(0f, 1f)
+    val mixB = c[25 + 2].coerceIn(0f, 1f); val warpA = c[25 + 14].coerceIn(0f, 1f)
+    val cut = c[25 + 7].coerceIn(0f, 1f); val reso = c[25 + 8].coerceIn(0f, 1f)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Дисплей OSC 1 & OSC 2 (3D-волновые таблицы)
+            Box(
+                Modifier.weight(1.65f).fillMaxHeight().clip(RoundedCornerShape(3.dp))
+                    .background(if (Pal.live) Color(0xFF2B2E33) else Color(0xFF0A0D12))
+                    .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
+                    .pointerInput(t.id) {
+                        detectDragGestures { ch, _ ->
+                            ch.consume()
+                            val nx = (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            val ny = (1f - ch.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                            if (nx < 0.5f) ui.setInst(t, 0, ny) else ui.setInst(t, 1, ny)
+                        }
+                    }
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val w = size.width; val h = size.height; val half = w * 0.5f
+                    drawLine(Color.White.copy(alpha = 0.14f), Offset(half, 0f), Offset(half, h), 1f)
+                    fun drawTable(x0: Float, tw: Float, pos: Float, warp: Float, col: Color, alphaMul: Float) {
+                        val layers = 7
+                        for (l in layers - 1 downTo 0) {
+                            val tNorm = l / (layers - 1f)
+                            val active = abs(tNorm - pos) < 0.18f
+                            val yBase = h * (0.28f + tNorm * 0.48f)
+                            val path = Path()
+                            val steps = 36
+                            for (s in 0..steps) {
+                                val u = s / steps.toFloat()
+                                val uw = (u + warp * 0.25f * sin(u * PI.toFloat() * 2f)).coerceIn(0f, 1f)
+                                val ph = uw * PI.toFloat() * (2f + tNorm * 6f)
+                                val y = yBase - (sin(ph) * (1f - tNorm * 0.35f) + 0.35f * sin(ph * 2f + pos * 4f)) * h * 0.16f
+                                val x = x0 + 6f + u * (tw - 12f)
+                                if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            drawPath(path, col.copy(alpha = (if (active) 0.95f else 0.24f) * alphaMul), style = Stroke(if (active) 2.dp.toPx() else 1.dp.toPx()))
+                        }
+                    }
+                    drawTable(0f, half, posA, warpA, Pal.orange, 1f)
+                    drawTable(half, half, posB, 0f, Pal.blue, 0.45f + mixB * 0.55f)
+                }
+                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text("OSC 1 · ${(posA * 100).roundToInt()}%", color = Pal.orange, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                    Text("OSC 2 · ${(posB * 100).roundToInt()}%", color = Pal.blue, fontSize = 9.sp)
+                }
+            }
+            // Мини-дисплей фильтра (Cutoff / Reso)
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(3.dp))
+                    .background(if (Pal.live) Color(0xFF2B2E33) else Color(0xFF0A0D12))
+                    .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
+                    .pointerInput(t.id) {
+                        detectDragGestures { ch, _ ->
+                            ch.consume()
+                            ui.setInst(t, 7, (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f))
+                            ui.setInst(t, 8, (1f - ch.position.y / size.height.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val w = size.width; val h = size.height
+                    val cutHz = 25f * 720f.pow(cut); val q = 0.6f + reso * reso * 14f
+                    val path = Path(); val n = 60
+                    for (i in 0..n) {
+                        val x01 = i / n.toFloat(); val f = 25f * 720f.pow(x01); val x = f / cutHz
+                        val re = 1f - x * x; val im = x / q; val mag = 1f / sqrt(re * re + im * im).coerceAtLeast(1e-4f)
+                        val db = (20f * log10(mag.coerceAtLeast(1e-4f))).coerceIn(-24f, 18f)
+                        val y = h * (1f - (db + 24f) / 42f)
+                        if (i == 0) path.moveTo(0f, y) else path.lineTo(w * x01, y)
+                    }
+                    drawPath(path, Pal.yellow, style = Stroke(1.8.dp.toPx()))
+                    drawCircle(Color.White, 4.dp.toPx(), Offset(w * cut, h * (1f - reso)), style = Stroke(1.5.dp.toPx()))
+                }
+                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                    Text("Filter · ${wtMiniText(7, cut)}", color = Pal.yellow, fontSize = 9.sp)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Oscillators & Filter", fontSize = 9.sp, color = Pal.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (i in listOf(0, 1, 2, 3, 4, 5, 7, 8)) {
+                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                    Knob(Names.instParams[7][i], v, wtMiniText(i, v), Pal.orange, set, default = if (i == 7) 1f else 0f,
+                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 42.dp)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Mod & Envelope", fontSize = 9.sp, color = Pal.dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (i in listOf(14, 6, 9, 10, 11, 12, 13, 15)) {
+                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                    Knob(Names.instParams[7][i], v, wtMiniText(i, v), Pal.orange, set, default = if (i == 15) 0.85f else if (i == 12) 1f else 0f,
+                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 42.dp)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun InstCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val names = Names.instParams.getOrNull(t.instType) ?: emptyList()
@@ -500,11 +621,12 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     if (full) WavetableFull(ui, t) { full = false }
     LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
     val cols = min(8, max(4, (names.size + 1) / 2))
-    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(if (t.instType == 5) 422.dp else (cols * 62 + 22).dp), header = {
+    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(if (t.instType == 5) 422.dp else if (t.instType == 7) 462.dp else (cols * 62 + 22).dp), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(112.dp))
         if (t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
         if (t.instType == 5) { SamplerPanel(ui, t, bindCol); return@DeviceCard }
+        if (t.instType == 7) { WavetableMiniPanel(ui, t, bindCol); return@DeviceCard }
         KnobRows(names.size, cols) { i ->
             val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
             val ps = t.instType == 8
