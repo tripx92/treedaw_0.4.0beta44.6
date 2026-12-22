@@ -107,8 +107,7 @@ fun SynthCodeView(ui: UiState) {
                     Text(
                         if (err.isNotEmpty()) "⚠ $err"
                         else if (compiled.error.isNotEmpty() && tv.text.isNotBlank()) "… ${compiled.error}"
-                        else "${compiled.count} events · ${compiled.lenBeats / 4} cycle(s)
-Ctrl+Enter = Eval",
+                        else "${compiled.count} events · ${compiled.lenBeats / 4} cycle(s)\nCtrl+Enter = Eval",
                         color = if (err.isNotEmpty()) Pal.red else Pal.dim,
                         fontSize = 10.sp
                     )

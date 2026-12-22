@@ -449,7 +449,6 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         Btn("×2", false, Modifier.width(28.dp).height(24.dp), Pal.orange) { ui.scaleClipLen(t, s, 2f) }
         Btn("Re-detect", false, Modifier.width(64.dp).height(24.dp)) { Native.detectTransients(t.id, s, 0.5f); ui.message = L("Транзиенты пересчитаны", "Transients re-detected") }
     }
-    }
 }
 
 @Composable
