@@ -41,6 +41,7 @@ fun UiState.freezeRun(src: TrackUi, scene: Int, scopeTrack: Boolean, flatten: Bo
     val inPlace = flatten && !group && (src.type == 0 || scopeTrack)
     val markFrozen = !flatten && scopeTrack
     val fxOwners = (leaves + (if (group) listOf(src) + descendants(src).filter { it.isGroup } else emptyList())).distinct()
+    if (playing) stop()
     busy = true
     scope.launch {
         val restore = ArrayList<Pair<TrackUi, Int>>()
@@ -60,7 +61,10 @@ fun UiState.freezeRun(src: TrackUi, scene: Int, scopeTrack: Boolean, flatten: Bo
             val r = try { withContext(Dispatchers.Default) { Native.bounce2(1, src.id, s, len.toDouble(), tail, true, dst.id, s, looped && tail > 0.0) } } catch (e: Throwable) { android.util.Log.e("TreeDAW", "freeze", e); -9 }
             if (r < 0) { message = when (r) { -2 -> L("Отменено", "Cancelled"); else -> L("Freeze не удался (код $r)", "Freeze failed (code $r)") }; ok = false; break }
             delay(120); refreshClips(); repeat(10) { if (dst.clips[s].type != 1) { delay(100); refreshClips() } }
-            dst.clips[s].name = leaves.firstOrNull { !it.clips[s].empty }?.clips?.get(s)?.name?.let { "$it ❄" } ?: (src.name + " ❄")
+            dst.clips[s].markers.clear(); dst.clips[s].mkSaved = emptyList()
+            setClip(dst, s, Native.C_START, 0f)
+            val tag = if (markFrozen || flatten) " ❄" else " (bounce)"; dst.clips[s].name = leaves.firstOrNull { !it.clips[s].empty }?.clips?.get(s)?.name?.let { "$it$tag" } ?: (src.name + tag)
+            if (looped && tail > 0.0) { setClip(dst, s, Native.C_LOOP, 1f); setClip(dst, s, Native.C_LEND, len) }
         }
         for ((tr, sl) in restore) bypassFx(tr, sl, true)
         if (ok) {
@@ -106,7 +110,7 @@ fun FreezeDialog(ui: UiState) {
     val clipScene = req[1]
     var scopeTrack by remember(req.toList()) { mutableStateOf(clipScene < 0) }
     var flatten by remember(req.toList()) { mutableStateOf(false) }
-    var tail by remember(req.toList()) { mutableIntStateOf(5) }
+    var tail by remember(req.toList()) { mutableIntStateOf(0) }
     var dry by remember(req.toList()) { mutableStateOf(false) }
     val close = { ui.freezeDlg = null }
     if (t.frozen || t.frozenBy >= 0) {
@@ -165,6 +169,7 @@ fun UiState.bounceInPlaceRun(src: TrackUi, scene: Int, tailIdx: Int) {
     val looped = clip.info[17] > 0.5f
     val others = (0 until sceneCount).any { it != scene && !src.clips[it].empty }
     val newTrack = others
+    if (playing) stop()
     busy = true
     scope.launch {
         val dst = if (newTrack) {
@@ -182,6 +187,9 @@ fun UiState.bounceInPlaceRun(src: TrackUi, scene: Int, tailIdx: Int) {
             busy = false; return@launch
         }
         delay(150); refreshClips(); repeat(10) { if (dst.clips[scene].type != 1) { delay(100); refreshClips() } }
+        dst.clips[scene].markers.clear(); dst.clips[scene].mkSaved = emptyList()
+        setClip(dst, scene, Native.C_START, 0f)
+        if (looped && tail > 0.0) { setClip(dst, scene, Native.C_LOOP, 1f); setClip(dst, scene, Native.C_LEND, len) }
         dst.clips[scene].name = "$srcName ❄"
         if (newTrack) {
             deleteClip(src, scene)       // исходный клип убирается, чтобы не звучать дважды
@@ -203,7 +211,7 @@ fun BounceInPlaceDialog(ui: UiState) {
     val req = ui.bipDlg ?: return
     val t = ui.tracks.firstOrNull { it.id == req[0] } ?: run { ui.bipDlg = null; return }
     val scene = req[1]
-    var tail by remember(req.toList()) { mutableIntStateOf(5) }
+    var tail by remember(req.toList()) { mutableIntStateOf(0) }
     val others = (0 until ui.sceneCount).any { it != scene && !t.clips[it].empty }
     LiveDialog("Bounce in Place — ${t.name} / ${scene + 1}", { ui.bipDlg = null }, width = 370.dp, actions = {
         Btn(L("Отмена", "Cancel"), false, Modifier.width(68.dp).height(26.dp)) { ui.bipDlg = null }

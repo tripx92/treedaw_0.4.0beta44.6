@@ -699,17 +699,7 @@ class UiState(val ctx: Context) {
     }
     /** Bounce клипа (или всей группы) в новый аудио-трек, сцена та же. */
     fun bounceToNewTrack(src: TrackUi, scene: Int) {
-        val clipLen = if (src.isGroup) children(src.id).maxOfOrNull { c -> c.clips[scene].lenBeats } ?: 0f else src.clips[scene].lenBeats
-        if (clipLen <= 0f) { message = "Nothing to bounce on this scene"; return }
-        val dst = addTrack(0, -1) ?: return
-        dst.name = src.name + " (bounce)"; dst.color = src.color
-        busy = true
-        scope.launch {
-            delay(200)
-            val r = runBounce(src.id, scene, clipLen.toDouble(), dst.id)
-            if (r >= 0) { dst.clips[scene].name = src.name + " bounce"; selTrack = dst.id; selScene = scene }
-            busy = false
-        }
+        freezeRun(src, scene, scopeTrack = false, flatten = false, tailIdx = 0, dry = false)
     }
     fun bounceInPlace(t: TrackUi, scene: Int) {
         val len = t.clips[scene].lenBeats; if (len <= 0f) return
