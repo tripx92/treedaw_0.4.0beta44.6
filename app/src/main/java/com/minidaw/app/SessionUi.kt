@@ -239,7 +239,7 @@ fun TrackColumn(ui: UiState, t: TrackUi, number: Int, vs: ScrollState, colW: Dp 
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vs)) {
             Column { for (s in 0 until ui.sceneCount) ClipSlot(ui, t, s); Spacer(Modifier.height(ROW_H)) }
         }
-        TrackStatus(ui, t)
+        Box(Modifier.fillMaxWidth().background(Pal.panel2).padding(horizontal = 3.dp, vertical = 1.dp)) { TrackStatus(ui, t) }
         Btn("■", false, Modifier.fillMaxWidth().height(22.dp).padding(top = 1.dp), offColor = Pal.panel2) { ui.stopTrack(t) }
         if (LiveUi.ioOpen) IoRow(ui, t)
         if (ui.showMixer) Mixer(ui, t, number)
@@ -532,7 +532,7 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
             val h = ml.h
             Column(Modifier.fillMaxWidth().height(h).background(Pal.panel).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (ml.mini) { LongBtn("Lim", pc[14] > 0.5f, Modifier.fillMaxWidth().height(20.dp), Pal.green, { ui.openBus(2, 2) }) { ui.setMaster(3, if (pc[14] > 0.5f) 0f else 1f) }; VolPlate(pc[10], "Master", { ui.setMaster(0, it) }, Modifier.fillMaxWidth().height(22.dp), unit = false); return@Column }
-                if (h >= 190.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (h >= 225.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     PctKnob("Cue", pc[12], Pal.blue, 0.5f) { ui.setMaster(4, it) }
                     Knob("A·B", pc[11], when { pc[11] < 0.495f -> "A ${Math.round((0.5f - pc[11]) * 200f)}%"; pc[11] > 0.505f -> "B ${Math.round((pc[11] - 0.5f) * 200f)}%"; else -> "C" }, Pal.orange, { ui.setMaster(1, it) }, default = 0.5f, bipolar = true,
                         edit = NumEdit((pc[11] - 0.5f) * 200f, -100f, 100f, "% (A−/B+)", 0, 10f, 1f, listOf("Center" to { 0f })) { v -> ui.setMaster(1, v / 200f + 0.5f) }, knob = 28.dp)

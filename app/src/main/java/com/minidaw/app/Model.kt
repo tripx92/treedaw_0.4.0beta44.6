@@ -32,7 +32,7 @@ object Pal {
     val panel get() = p(0xFFAAAAAA, 0xFF0E131B)       // слоты, микшер
     val panel2 get() = p(0xFFAAAAAA, 0xFF172130)
     val btn get() = p(0xFFD2D2D2, 0xFF172130)         // кнопки и выпадающие списки
-    val field get() = p(0xFFDCDCDC, 0xFF090B10)       // поля значений (BPM, позиция)
+    val field get() = p(0xFFC2C2C2, 0xFF090B10)       // поля значений (BPM, позиция)
     val line get() = p(0xFF6A6A6A, 0xFF1F4A5C)
     val text get() = p(0xFF000000, 0xFFCDEBF2)
     val dim get() = p(0xFF3E3E3E, 0xFF6C8794)

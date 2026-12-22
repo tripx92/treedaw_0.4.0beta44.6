@@ -148,7 +148,7 @@ private fun DeviceCard(title: String, accent: Color, modifier: Modifier = Modifi
         Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (power != null) Box(Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (power) Pal.orange else Pal.btn).border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape).pointerHoverIcon(Cursors.hand).clickable(onClick = onPower))
             else Box(Modifier.width(3.dp).height(14.dp).background(accent))
-            Text(title, color = if (power == false) Pal.dim else Pal.text, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            if (title.isNotEmpty()) if (title.isNotEmpty()) Text(title, color = if (power == false) Pal.dim else Pal.text, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
             header()
         }
         content()
@@ -374,7 +374,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     val c = t.cfg; val type = c[17 + slot].toInt(); val on = c[21 + slot] > 0.5f
     val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
     val p = FloatArray(8) { c[41 + slot * 8 + it] }
-    DeviceCard(if (type < 0) "FX ${slot + 1}" else Names.fx[type], if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25) 430.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
+    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25) 430.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
         Chooser(listOf("— empty —") + Names.fx, type + 1, { ui.setFxType(t, slot, it - 1) }, Modifier.width(104.dp))
     }) {
         if (type < 0) { Text(L("Пустой слот: выберите эффект", "Empty slot: pick an effect"), color = Pal.dim, fontSize = 10.sp); return@DeviceCard }
@@ -398,7 +398,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
                     val v = p[i]; val set = { x: Float -> ui.setFx(t, slot, i, x) }
                     Knob(names[i], v, fxText(type, i, v), Pal.yellow, set, default = if (type == 2 && i in intArrayOf(0, 1, 4)) 0.5f else null, edit = fxEdit(type, i, v, set),
                         mods = ui.modsOn(t, 6, slot, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 6, slot, i) else 0f,
-                        onBind = { d -> ui.bindRoute(t, ui.modBind, 6, slot, i, d) }, knob = 44.dp)
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 6, slot, i, d) }, knob = 38.dp)
                 }
             }
         }
@@ -479,7 +479,7 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
                     val lbl = if (i == 12) "End" else Names.instParams[5][i]
                     Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 2) 0.5f else if (i == 12 || i == 3) 1f else 0f,
                         mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
-                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 44.dp)
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
                 }
             }
         }
@@ -491,7 +491,7 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
                     val lbl = if (i == 13) "Gate" else Names.instParams[5][i]
                     Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 10) 0.85f else if (i == 8) 1f else null,
                         mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
-                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 44.dp)
+                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
                 }
             }
         }
@@ -648,24 +648,24 @@ private fun InstCard(ui: UiState, t: TrackUi) {
 @Composable
 private fun TrackCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
-    DeviceCard("TRACK", Pal.green, Modifier.width(276.dp)) {
+    DeviceCard("TRACK", Pal.green, Modifier.width(316.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f).border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Output", fontSize = 9.sp, color = Pal.dim)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Knob("Volume", c[3], faderDb(c[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, edit = volEdit(c[3]) { ui.setTrack(t, Native.T_VOL, it) },
-                        mods = ui.modsOn(t, 1, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 1, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 1, 0, 0, d) }, knob = 44.dp)
+                        mods = ui.modsOn(t, 1, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 1, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 1, 0, 0, d) }, knob = 38.dp)
                     Knob("Pan", (c[4] + 1f) / 2f, panText(c[4]), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true,
-                        mods = ui.modsOn(t, 2, 0, 0, 0.5f), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 2, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 2, 0, 0, d) }, knob = 44.dp)
+                        mods = ui.modsOn(t, 2, 0, 0, 0.5f), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 2, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 2, 0, 0, d) }, knob = 38.dp)
                 }
             }
             Column(Modifier.weight(1f).border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Sends", fontSize = 9.sp, color = Pal.dim)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Knob("Send A", c[5], "${(c[5] * 100f).roundToInt()} %", Pal.green, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f,
-                        mods = ui.modsOn(t, 3, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 3, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 3, 0, 0, d) }, knob = 44.dp)
+                        mods = ui.modsOn(t, 3, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 3, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 3, 0, 0, d) }, knob = 38.dp)
                     Knob("Send B", c[6], "${(c[6] * 100f).roundToInt()} %", Pal.green, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f,
-                        mods = ui.modsOn(t, 4, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 4, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 4, 0, 0, d) }, knob = 44.dp)
+                        mods = ui.modsOn(t, 4, 0, 0), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 4, 0, 0) else 0f, onBind = { d -> ui.bindRoute(t, ui.modBind, 4, 0, 0, d) }, knob = 38.dp)
                 }
             }
         }
