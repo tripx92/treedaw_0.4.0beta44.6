@@ -234,6 +234,30 @@ private fun Serum2Visualizer(modIdx: Int, m: S2Module, e: FloatArray, set: (Int,
 fun FxRack(ui: UiState, e: FloatArray, set: (Int, Float) -> Unit, modifier: Modifier = Modifier) {
     var selMod by remember { mutableIntStateOf(6) }
     var fxBind by remember { mutableIntStateOf(0) }
+    var soloMod by remember { mutableIntStateOf(-1) }
+    val modEnabled = remember {
+        mutableStateListOf<Boolean>().apply {
+            S2_MODULES.forEach { m ->
+                val dspOn = e[m.dspSlot * 10] > 0.5f
+                val subOk = m.subMode < 0 || (e[21].coerceIn(0f, 0.999f) * 3f).toInt() == m.subMode
+                add(dspOn && subOk)
+            }
+        }
+    }
+    val soloSaved = remember { BooleanArray(S2_MODULES.size) }
+    fun syncDspFromModules() {
+        for (slot in 0 until 6) {
+            val activeIndices = S2_MODULES.indices.filter { idx ->
+                S2_MODULES[idx].dspSlot == slot && (if (soloMod >= 0) idx == soloMod else modEnabled[idx])
+            }
+            set(slot * 10, if (activeIndices.isNotEmpty()) 1f else 0f)
+            if (slot == 2 && activeIndices.isNotEmpty()) {
+                val chosen = if (selMod in activeIndices) selMod else activeIndices.last()
+                val sub = S2_MODULES[chosen].subMode
+                if (sub >= 0) set(21, (sub + 0.5f) / 3f)
+            }
+        }
+    }
     fun setFxModDepth(src: Int, dstCode: Int, depth: Float) {
         var row = (0 until 8).firstOrNull { e[100 + it * 3].toInt() == src && e[100 + it * 3 + 1].toInt() == dstCode } ?: -1
         if (abs(depth) < 0.01f) {
@@ -252,16 +276,17 @@ fun FxRack(ui: UiState, e: FloatArray, set: (Int, Float) -> Unit, modifier: Modi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
             S2_MODULES.forEachIndexed { idx, m ->
-                val dspOn = e[m.dspSlot * 10] > 0.5f
-                val subMatch = m.subMode < 0 || (e[21].coerceIn(0f, 0.999f) * 3f).toInt() == m.subMode
-                val active = dspOn && subMatch
+                val active = if (soloMod >= 0) soloMod == idx else modEnabled[idx]
                 val selected = selMod == idx
                 Column(
-                    Modifier.width(52.dp).background(if (selected) Pal.panel2 else Pal.bg, RoundedCornerShape(3.dp))
+                    Modifier.width(45.dp).background(if (selected) Pal.panel2 else Pal.bg, RoundedCornerShape(3.dp))
                         .border(1.dp, if (selected) m.accent else Pal.line, RoundedCornerShape(3.dp))
                         .clickable {
                             selMod = idx
-                            if (m.subMode >= 0) set(21, (m.subMode + 0.5f) / 3f)
+                            if (soloMod >= 0) {
+                                soloMod = idx
+                            }
+                            syncDspFromModules()
                         }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -272,8 +297,26 @@ fun FxRack(ui: UiState, e: FloatArray, set: (Int, Float) -> Unit, modifier: Modi
         }
         Serum2Visualizer(selMod, curMod, e, set)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val isOn = e[dspSlot * 10] > 0.5f
-            Btn(if (isOn) "ON" else "OFF", isOn, Modifier.width(46.dp).height(24.dp), col) { set(dspSlot * 10, if (isOn) 0f else 1f) }
+            val isOn = if (soloMod >= 0) soloMod == selMod else modEnabled[selMod]
+            Btn(if (isOn) "ON" else "OFF", isOn, Modifier.width(42.dp).height(24.dp), col) {
+                if (soloMod >= 0) {
+                    soloMod = -1
+                    for (k in S2_MODULES.indices) modEnabled[k] = soloSaved[k]
+                }
+                modEnabled[selMod] = !modEnabled[selMod]
+                syncDspFromModules()
+            }
+            val isSolo = soloMod == selMod
+            Btn("SOLO", isSolo, Modifier.width(44.dp).height(24.dp), Pal.blue) {
+                if (isSolo) {
+                    soloMod = -1
+                    for (k in S2_MODULES.indices) modEnabled[k] = soloSaved[k]
+                } else {
+                    if (soloMod < 0) for (k in S2_MODULES.indices) soloSaved[k] = modEnabled[k]
+                    soloMod = selMod
+                }
+                syncDspFromModules()
+            }
             Btn("◀", false, Modifier.width(28.dp).height(24.dp)) {
                 if (oi > 0) { val o = dspOrder[oi - 1]; val a = e[60 + dspSlot]; set(60 + dspSlot, e[60 + o]); set(60 + o, a) }
             }
