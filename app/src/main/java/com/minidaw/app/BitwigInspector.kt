@@ -146,9 +146,9 @@ fun BitwigInspector(ui: UiState, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
                 .border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp)
         ) {
-            Text(Help.title.ifEmpty { "Info View" }, color = Pal.text, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text((Help.hoverTitle ?: "").ifEmpty { "Info View" }, color = Pal.text, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(
-                Help.body.ifEmpty { L("Наведите курсор на элемент управления для подсказки.", "Hover over any control to see its description.") },
+                (Help.hoverDesc ?: "").ifEmpty { L("Наведите курсор на элемент управления для подсказки.", "Hover over any control to see its description.") },
                 color = Pal.dim, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 4, overflow = TextOverflow.Ellipsis
             )
         }
