@@ -936,7 +936,7 @@ bool Engine::getClipInfo(int t, int s, float* o) {
 
 
 bool Engine::getTrackCfg(int t, float* o) {
-    for (int i = 0; i < 208; i++) o[i] = 0.f;
+    for (int i = 0; i < 720; i++) o[i] = 0.f;
     if (t < 0 || t >= MAX_TRACKS) return false;
     const Track& T = trk[t];
     o[0] = T.exists ? 1.f : 0.f; o[1] = T.type; o[2] = (float)T.parent; o[3] = T.vol; o[4] = T.pan; o[5] = T.sendA; o[6] = T.sendB;
@@ -944,9 +944,18 @@ bool Engine::getTrackCfg(int t, float* o) {
     o[12] = T.stripType; o[13] = T.stripCut; o[14] = T.stripRes; o[15] = T.stripDrive;
     o[172] = T.frozen ? 1.f : 0.f; o[173] = T.delayMs; o[174] = T.sendPre[0] ? 1.f : 0.f; o[175] = T.sendPre[1] ? 1.f : 0.f;
     o[16] = T.inst ? (float)T.inst->type : -1.f;
-    for (int s = 0; s < FX_SLOTS; s++) { o[17 + s] = T.fx[s] ? (float)T.fx[s]->type : -1.f; o[21 + s] = T.fxOn[s] ? 1.f : 0.f; }
+    for (int s = 0; s < 4; s++) { o[17 + s] = T.fx[s] ? (float)T.fx[s]->type : -1.f; o[21 + s] = T.fxOn[s] ? 1.f : 0.f; }
     if (T.inst) for (int i = 0; i < 16; i++) o[25 + i] = T.inst->p[i];
-    for (int s = 0; s < FX_SLOTS; s++) if (T.fx[s]) for (int i = 0; i < 8; i++) { o[41 + s * 8 + i] = T.fx[s]->p[i]; o[176 + s * 8 + i] = T.fx[s]->x[i]; }
+    for (int s = 0; s < 4; s++) if (T.fx[s]) for (int i = 0; i < 8; i++) { o[41 + s * 8 + i] = T.fx[s]->p[i]; o[176 + s * 8 + i] = T.fx[s]->x[i]; }
+    for (int s = 4; s < FX_SLOTS; s++) {
+        int d = s - 4;
+        o[208 + d] = T.fx[s] ? (float)T.fx[s]->type : -1.f;
+        o[236 + d] = T.fxOn[s] ? 1.f : 0.f;
+        if (T.fx[s]) for (int i = 0; i < 8; i++) {
+            o[264 + d * 8 + i] = T.fx[s]->p[i];
+            o[488 + d * 8 + i] = T.fx[s]->x[i];
+        }
+    }
     for (int s = 0; s < MOD_SLOTS; s++) {
         const ModSlot& m = T.mod[s]; float* q = o + 80 + s * 13;
         q[0] = m.type; q[1] = m.rate; q[2] = m.shape; q[3] = m.sync; q[4] = m.value; for (int i = 0; i < 8; i++) q[5 + i] = m.steps[i];
