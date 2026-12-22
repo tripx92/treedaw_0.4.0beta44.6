@@ -561,7 +561,7 @@ fun UiState.arrConsolidate(t: TrackUi, p: Place) {
         for (b in covering) {
             val c = t.clips.getOrNull(b.scene) ?: continue
             val raw = FloatArray(maxOf(1, c.notes * 4))
-            val cnt = Native.getClipNotes(t.id, b.scene, raw)
+            val cnt = Native.getNotes(t.id, b.scene, raw)
             for (k in 0 until cnt) {
                 val ns = b.start + raw[k * 4] - b.off
                 val nl = raw[k * 4 + 1]
