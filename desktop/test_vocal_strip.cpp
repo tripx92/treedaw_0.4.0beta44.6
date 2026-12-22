@@ -41,7 +41,7 @@ static void clean(FxVocalStrip& f) {
 
 int main() {
     // ------------------------------------------------------------------ фабрика, ext
-    CK(FX_COUNT == 26, "FX_COUNT");
+    CK(FX_COUNT == 28, "FX_COUNT");
     Effect* made = makeEffect(22); CK(made && made->type == 22, "makeEffect(22)"); delete made;
     {
         FxVocalStrip f; f.setExt(X_ROOT, 7); CK(f.getExt(X_ROOT) == 7.f, "ext roundtrip");
