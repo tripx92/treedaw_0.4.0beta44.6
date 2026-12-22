@@ -130,7 +130,7 @@ fun LiveDialog(
                 Btn("✕", false, Modifier.size(20.dp)) { onDismiss() }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
-            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
             Row(
                 Modifier.fillMaxWidth().background(Pal.panel2).padding(horizontal = 10.dp, vertical = 6.dp),
