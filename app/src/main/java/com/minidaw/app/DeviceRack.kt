@@ -620,20 +620,20 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     var full by remember { mutableStateOf(false) }
     if (full) WavetableFull(ui, t) { full = false }
     LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
-    val cols = min(8, max(4, (names.size + 1) / 2))
-    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(if (t.instType == 5) 422.dp else if (t.instType == 7) 462.dp else (cols * 62 + 22).dp), header = {
-        Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(112.dp))
+    val cols = max(4, (names.size + 1) / 2)
+    val cardW = when (t.instType) {
+        5 -> 422.dp
+        7 -> 462.dp
+        else -> max(280, cols * 56 + 22).dp
+    }
+    DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
+        Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(116.dp))
         if (t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
-        if (t.instType == 5) { SamplerPanel(ui, t, bindCol); return@DeviceCard }
-        if (t.instType == 7) { WavetableMiniPanel(ui, t, bindCol); return@DeviceCard }
-        KnobRows(names.size, cols) { i ->
-            val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
-            val ps = t.instType == 8
-            Knob(names[i], v, if (ps) psText(i, v) else String.format(java.util.Locale.US, "%.2f", v), Pal.orange, set, default = if (ps && i == 1) 0.667f else null,
-                edit = if (ps) psEdit(i, v, set) else NumEdit(v * 100f, 0f, 100f, "%", 0, 5f, 1f) { x -> set(x / 100f) },
-                mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
-                onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) })
+        when (t.instType) {
+            5 -> SamplerPanel(ui, t, bindCol)
+            7 -> WavetableMiniPanel(ui, t, bindCol)
+            else -> RichInstPanel(ui, t, bindCol)
         }
     }
 }
