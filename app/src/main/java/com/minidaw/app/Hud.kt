@@ -159,7 +159,7 @@ fun HudPanel(ui: UiState) {
     if (!ui.hudOpen) return
     val h = ui.hud   // без ui.tick: перерисовку делают сами холсты (Canvas) и подписи в TickScope, дерево UI не пересобирается
     when (h.layout) {
-        0 -> Row(Modifier.fillMaxWidth().height(66.dp).background(Color.Black), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        0 -> Row(Modifier.fillMaxWidth().height(66.dp).background(if (Pal.live) Color(0xFF2B2E33) else Color.Black), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             for (i in HudMod.bar.indices) { val m = HudMod.bar[i]
                 HudModule(ui, m, false, Modifier.weight(HudMod.barWeights[i]).fillMaxHeight().pointerInput(m) {
                     detectTapGestures(
@@ -168,15 +168,15 @@ fun HudPanel(ui: UiState) {
                     )
                 }) }
         }
-        1 -> Column(Modifier.fillMaxWidth().height(190.dp).background(Color.Black)) {
+        1 -> Column(Modifier.fillMaxWidth().height(190.dp).background(if (Pal.live) Color(0xFF2B2E33) else Color.Black)) {
             HudHeader(ui); HudSettings(ui)
             HudModule(ui, h.sel, true, Modifier.fillMaxWidth().weight(1f))
         }
-        3 -> Column(Modifier.fillMaxWidth().height(190.dp).background(Color.Black)) {
+        3 -> Column(Modifier.fillMaxWidth().height(190.dp).background(if (Pal.live) Color(0xFF2B2E33) else Color.Black)) {
             HudHeader(ui); HudSettings(ui)
             TunnelView(ui, Modifier.fillMaxWidth().weight(1f).clipToBounds().pointerInput(Unit) { detectTapGestures(onDoubleTap = { h.full = true }) })
         }
-        else -> Column(Modifier.fillMaxWidth().height(230.dp).background(Color.Black)) {
+        else -> Column(Modifier.fillMaxWidth().height(230.dp).background(if (Pal.live) Color(0xFF2B2E33) else Color.Black)) {
             HudHeader(ui)
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 HudModule(ui, HudMod.quad[0], true, Modifier.weight(1f).fillMaxHeight()); HudModule(ui, HudMod.quad[1], true, Modifier.weight(1f).fillMaxHeight()) }

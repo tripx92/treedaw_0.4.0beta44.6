@@ -806,10 +806,19 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
     val c = t.cfg
     val activeFx = (0 until 4).filter { c[17 + it].toInt() >= 0 }
     val firstFreeFx = (0 until 4).firstOrNull { c[17 + it].toInt() < 0 }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val rackScroll = rememberScrollState()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ModStrip(ui, t)
-        Text("DEVICE RACK", color = Pal.orange, fontSize = 10.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("DEVICE RACK", color = Pal.orange, fontSize = 10.sp)
+            if (rackScroll.maxValue > 0) {
+                val frac = (rackScroll.value.toFloat() / rackScroll.maxValue.toFloat()).coerceIn(0f, 1f)
+                Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Pal.line.copy(alpha = 0.45f))) {
+                    Box(Modifier.fillMaxWidth(0.35f).fillMaxHeight().offset(x = (frac * 180f).dp).background(Pal.orange, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rackScroll), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Top) {
             if (t.isInst) {
                 if (t.instType < 0) {
                     DropDeviceZone("Drop Instrument Here", L("Выберите синтезатор или сэмплер для этой MIDI-дорожки.", "Pick a synthesizer or sampler for this MIDI track."), Pal.orange, listOf(L("+ Выбрать инструмент…", "+ Select Instrument…")) + Names.inst, { ui.setInstType(t, it) })
