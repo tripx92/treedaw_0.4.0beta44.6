@@ -17,6 +17,8 @@ class Place(track: Int, scene: Int, start: Float, len: Float) {
     var len by mutableFloatStateOf(len)
     var off by mutableFloatStateOf(0f)               // смещение внутри клипа (доли) - после разреза ножом вторая половина продолжает клип
     var fade by mutableStateOf(false)                // 5-мс фейд на стыке (Auto-Fade)
+    var fadeIn by mutableFloatStateOf(0f)            // визуальный и амплитудный Fade-In (в долях)
+    var fadeOut by mutableFloatStateOf(0f)           // визуальный и амплитудный Fade-Out (в долях)
     var muted by mutableStateOf(false)               // Deactivate clip (Ctrl+0)
 }
 class Cue(beat: Float, name: String) { var beat by mutableFloatStateOf(beat); var name by mutableStateOf(name) }
@@ -49,7 +51,7 @@ class ArrState {
 fun UiState.arrPush() {
     val active = arr.places.filter { !it.muted }
     val p = FloatArray(active.size * 6)
-    active.forEachIndexed { i, q -> p[i * 6] = q.track.toFloat(); p[i * 6 + 1] = q.scene.toFloat(); p[i * 6 + 2] = q.start; p[i * 6 + 3] = q.len; p[i * 6 + 4] = q.off; p[i * 6 + 5] = if (q.fade) 1f else 0f }
+    active.forEachIndexed { i, q -> p[i * 6] = q.track.toFloat(); p[i * 6 + 1] = q.scene.toFloat(); p[i * 6 + 2] = q.start; p[i * 6 + 3] = q.len; p[i * 6 + 4] = q.off; p[i * 6 + 5] = if (q.fade || q.fadeIn > 0.01f || q.fadeOut > 0.01f) 1f else 0f }
     val l = ArrayList<Float>()
     for (ln in arr.lanes) {
         if (ln.pts.isEmpty()) continue

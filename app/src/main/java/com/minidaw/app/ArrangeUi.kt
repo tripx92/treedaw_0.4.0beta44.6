@@ -36,6 +36,77 @@ private val laneNames = listOf("Volume", "Pan", "Send A", "Send B", "Cutoff", "M
 private val toolNames = listOf("Pointer", "Time Sel", "Knife", "Pencil", "Eraser")
 private val cuePresets = listOf("Intro", "Build", "Drop", "Break", "Outro", "Verse", "Chorus")
 
+
+@Composable
+private fun ArrangeOverviewBar(ui: UiState, vis: List<TrackUi>, hs: ScrollState, vw: Int, dens: androidx.compose.ui.unit.Density, onScrollTo: (Int) -> Unit) {
+    val a = ui.arr
+    val totalBeats = max(64f, max(a.loopE + 8f, a.places.maxOfOrNull { it.start + it.len }?.plus(16f) ?: 64f))
+    Row(Modifier.fillMaxWidth().height(24.dp).background(Pal.frame).border(0.5.dp, Pal.line)) {
+        Box(Modifier.width(HEAD_W).fillMaxHeight().background(Pal.panel2).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterStart) {
+            Text("OVERVIEW", color = Pal.dim, fontSize = 9.sp)
+        }
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxHeight().background(Pal.bg)
+                .pointerInput(totalBeats, vw, a.zoom) {
+                    detectDragGestures { ch, _ ->
+                        ch.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val beat = (ch.position.x / w).coerceIn(0f, 1f) * totalBeats
+                        val targetPx = ((beat * a.zoom * dens.density) - vw * 0.5f).roundToInt().coerceAtLeast(0)
+                        onScrollTo(targetPx)
+                    }
+                }
+                .pointerInput(totalBeats, vw, a.zoom) {
+                    detectTapGestures(
+                        onTap = { o ->
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val beat = (o.x / w).coerceIn(0f, 1f) * totalBeats
+                            val targetPx = ((beat * a.zoom * dens.density) - vw * 0.5f).roundToInt().coerceAtLeast(0)
+                            onScrollTo(targetPx)
+                        },
+                        onDoubleTap = {
+                            if (vw > 0) a.zoom = (vw / dens.density / totalBeats).coerceIn(4f, 120f)
+                        }
+                    )
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width; val h = size.height
+                val trkCnt = max(1, vis.size)
+                val rowH = (h - 4f) / trkCnt
+                // Петля
+                if (a.loopOn && a.loopE > a.loopS) {
+                    val lx0 = (a.loopS / totalBeats) * w
+                    val lx1 = (a.loopE / totalBeats) * w
+                    drawRect(Pal.orange.copy(alpha = 0.22f), Offset(lx0, 0f), Size((lx1 - lx0).coerceAtLeast(2f), h))
+                }
+                // Все клипы проекта
+                for (p in a.places) {
+                    if (p.muted) continue
+                    val ti = vis.indexOfFirst { it.id == p.track }
+                    if (ti < 0) continue
+                    val col = vis[ti].colorC
+                    val x0 = (p.start / totalBeats) * w
+                    val cw = ((p.len / totalBeats) * w).coerceAtLeast(2f)
+                    drawRect(col.copy(alpha = 0.85f), Offset(x0, 2f + ti * rowH), Size(cw, (rowH - 1f).coerceAtLeast(1.5f)))
+                }
+                // Playhead
+                val phX = (ui.snap[0] / totalBeats) * w
+                drawLine(Pal.green, Offset(phX, 0f), Offset(phX, h), 1.5f)
+                // Рамка текущего окна просмотра
+                if (vw > 0 && a.zoom > 0f) {
+                    val visStartB = hs.value / (a.zoom * dens.density)
+                    val visLenB = vw / (a.zoom * dens.density)
+                    val vx0 = (visStartB / totalBeats).coerceIn(0f, 1f) * w
+                    val vwPx = ((visLenB / totalBeats) * w).coerceIn(10f, w - vx0)
+                    drawRect(Color.White.copy(alpha = 0.14f), Offset(vx0, 0f), Size(vwPx, h))
+                    drawRect(Color.White.copy(alpha = 0.75f), Offset(vx0, 0.5f), Size(vwPx, h - 1f), style = Stroke(1.2f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ArrangeView(ui: UiState) {
     val a = ui.arr; val hs = rememberScrollState(); val dens = LocalDensity.current; val wheelScope = rememberCoroutineScope()
@@ -83,6 +154,7 @@ fun ArrangeView(ui: UiState) {
             val selB = a.selEnd - a.selStart
             Text("range ${"%.1f".format(a.selStart)}–${"%.1f".format(a.selEnd)}" + (if (a.tool == 1 && selB > 0f) "  ·  ${"%.2f".format(selB / 4f)} bars · ${(selB * 60000f / ui.bpm).roundToInt()} ms · ${(selB * 60f / ui.bpm * 48000f).roundToInt()} smp" else ""), color = Pal.dim, fontSize = 10.sp)
         }
+        ArrangeOverviewBar(ui, vis, hs, vw, dens) { px -> wheelScope.launch { hs.scrollTo(px) } }
         // ---- beta43: Видео-дорожка Arrangement
         val vt = ui.videoTrack
         if (vt.clips.isNotEmpty() || vt.windowOpen) {
@@ -540,9 +612,42 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
                 var b = baseLen - (p.off % baseLen)
                 while (b < p.len - 0.05f) { val x = (b / p.len) * w; drawLine(Color.Black.copy(alpha = 0.55f), Offset(x, hh), Offset(x, h), 1.2f); b += baseLen }
             }
-            if (p.fade) { val fw = (14f * dens.density).coerceAtMost(w * 0.3f); drawLine(Color.White.copy(alpha = 0.75f), Offset(0f, h), Offset(fw, hh), 1.5f); drawLine(Color.White.copy(alpha = 0.75f), Offset(w - fw, hh), Offset(w, h), 1.5f) }
+            val fiPx = if (p.fadeIn > 0.01f) ((p.fadeIn / max(0.1f, p.len)) * w).coerceIn(0f, w * 0.5f) else if (p.fade) (12f * dens.density).coerceAtMost(w * 0.25f) else 0f
+            val foPx = if (p.fadeOut > 0.01f) ((p.fadeOut / max(0.1f, p.len)) * w).coerceIn(0f, w * 0.5f) else if (p.fade) (12f * dens.density).coerceAtMost(w * 0.25f) else 0f
+            if (fiPx > 1f) {
+                val fp = Path().apply { moveTo(0f, hh); lineTo(fiPx, hh); lineTo(0f, h); close() }
+                drawPath(fp, Color.Black.copy(alpha = 0.28f))
+                drawLine(Color.White.copy(alpha = 0.85f), Offset(0f, h), Offset(fiPx, hh), 1.6f)
+            }
+            if (foPx > 1f) {
+                val fp = Path().apply { moveTo(w - foPx, hh); lineTo(w, hh); lineTo(w, h); close() }
+                drawPath(fp, Color.Black.copy(alpha = 0.28f))
+                drawLine(Color.White.copy(alpha = 0.85f), Offset(w - foPx, hh), Offset(w, h), 1.6f)
+            }
         }
-        Text((if (alias) "∞ " else "") + (clip?.name?.ifEmpty { "Clip" } ?: "Clip") + (if (clip != null && clip.code.isNotEmpty()) " ⌁" else "") + (if (p.fade) " ⟋" else ""), color = Color.Black, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+        Text((if (alias) "∞ " else "") + (clip?.name?.ifEmpty { "Clip" } ?: "Clip") + (if (clip != null && clip.code.isNotEmpty()) " ⌁" else ""), color = Color.Black, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp))
+        // Верхний левый маркер Fade-In
+        Box(
+            Modifier.align(Alignment.TopStart).size(11.dp).background(if (p.fadeIn > 0.01f) Pal.orange else Color.White.copy(alpha = 0.45f), RoundedCornerShape(bottomEnd = 3.dp))
+                .pointerInput(p, a.zoom) {
+                    var f0 = 0f; var ax = 0f
+                    detectDragGestures(onDragStart = { a.selPlace = p; f0 = p.fadeIn; ax = 0f }, onDragEnd = { ui.arrPush() }) { ch, d ->
+                        ch.consume(); ax += d.x
+                        p.fadeIn = (f0 + ax / dens.density / a.zoom).coerceIn(0f, p.len * 0.5f)
+                    }
+                }
+        )
+        // Верхний правый маркер Fade-Out
+        Box(
+            Modifier.align(Alignment.TopEnd).size(11.dp).background(if (p.fadeOut > 0.01f) Pal.orange else Color.White.copy(alpha = 0.45f), RoundedCornerShape(bottomStart = 3.dp))
+                .pointerInput(p, a.zoom) {
+                    var f0 = 0f; var ax = 0f
+                    detectDragGestures(onDragStart = { a.selPlace = p; f0 = p.fadeOut; ax = 0f }, onDragEnd = { ui.arrPush() }) { ch, d ->
+                        ch.consume(); ax += d.x
+                        p.fadeOut = (f0 - ax / dens.density / a.zoom).coerceIn(0f, p.len * 0.5f)
+                    }
+                }
+        )
         Box(Modifier.align(Alignment.CenterStart).width(8.dp).fillMaxHeight().background(if (hz == 1) Color.White.copy(alpha = 0.35f) else Color.Transparent).pointerInput(p, a.zoom) {
             var s0 = 0f; var l0 = 0f; var o0 = 0f; var ax = 0f
             detectDragGestures(onDragStart = { a.selPlace = p; s0 = p.start; l0 = p.len; o0 = p.off; ax = 0f }, onDragEnd = { ui.arrPush() }) { ch, d ->
