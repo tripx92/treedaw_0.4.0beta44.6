@@ -211,6 +211,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                     c0.isAudio && inBrace && px > xl && px < xr -> 6                                          // середина: двигает всю петлю
                     inRuler && !inBrace && px in (xOf(0f) - with(dens) { 12.dp.toPx() })..(xOf(0f) + with(dens) { 32.dp.toPx() }) -> 2     // нижний ярус: Start
                     inRuler && !inBrace && px in (xOf(c0.len) - with(dens) { 32.dp.toPx() })..(xOf(c0.len) + with(dens) { 12.dp.toPx() }) -> 3   // нижний ярус: End
+                    inRuler && !inBrace -> 7
                     else -> 0
                 }
                 val selAtDown = sel
@@ -294,6 +295,17 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                                 if (c0.isAudio && (ClipGrid.warpEdit || baseMarkers.isNotEmpty())) ui.stretchClipEnd(t, s, baseLen, baseMarkers, rawNewLen)
                                 else ui.setClipLen(t, s, rawNewLen)
                                 zoom = zoom.coerceAtLeast(1f); vs = vs.coerceIn(0f, max(0f, rawNewLen - rawNewLen / zoom))
+                            }
+                            mode == 7 -> {
+                                val dch = ch.positionChange()
+                                if (abs(dch.y) > 0.1f) {
+                                    val anchor = vs + down.position.x / ppbNow()
+                                    val zf = kotlin.math.exp((dch.y / 90f).toDouble()).toFloat()
+                                    zoom = (zoom * zf).coerceIn(1f, 128f)
+                                    vs = anchor - down.position.x / ppbNow()
+                                }
+                                vs -= dch.x / ppbNow()
+                                clampView()
                             }
                             else -> { vs -= ch.positionChange().x / ppbNow(); clampView() }
                         }
@@ -440,7 +452,8 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         Btn("Duplicate Loop", false, Modifier.weight(2f).height(28.dp), Pal.orange) { ui.duplicateLoop(t, s) }
         Btn("Re-detect", false, Modifier.weight(1.4f).height(28.dp)) { Native.detectTransients(t.id, s, 0.5f); ui.message = L("Транзиенты пересчитаны", "Transients re-detected") }
     }
-    Text("${clip.markers.size} warp marker(s) • ${trBeats.size} transient(s) • ${L("длина", "length")} ${String.format(java.util.Locale.US, "%.2f", len)} ${L("долей", "beats")}", color = Pal.dim, fontSize = 9.sp)
+    Text("${clip.markers.size} warp marker(s) • ${trBeats.size} transient(s) • ${L("длина", "length")} ${String.format(java.util.Locale.US, "%.2f", len)} ${L("долей", "beats")} • ${L("колесо / тянуть линейку вниз = масштаб", "wheel / drag ruler down = zoom")}", color = Pal.dim, fontSize = 9.sp)
+    }
 }
 
 @Composable
