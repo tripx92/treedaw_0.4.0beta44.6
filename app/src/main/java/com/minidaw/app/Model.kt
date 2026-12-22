@@ -27,13 +27,13 @@ object HPal {
 object Pal {
     var live by mutableStateOf(true)
     private fun p(l: Long, d: Long) = Color(if (live) l else d)
-    val frame get() = p(0xFF707070, 0xFF0E131B)       // верхняя панель / рамка окна
-    val bg get() = p(0xFF8F8F8F, 0xFF090B10)          // пустые зоны (Drop Files Here)
-    val panel get() = p(0xFFAAAAAA, 0xFF0E131B)       // слоты, микшер
-    val panel2 get() = p(0xFFAAAAAA, 0xFF172130)
-    val btn get() = p(0xFFD2D2D2, 0xFF172130)         // кнопки и выпадающие списки
-    val field get() = p(0xFFC2C2C2, 0xFF090B10)       // поля значений (BPM, позиция)
-    val line get() = p(0xFF6A6A6A, 0xFF1F4A5C)
+    val frame get() = p(0xFF666666, 0xFF0E131B)       // верхняя панель / рамка окна
+    val bg get() = p(0xFF828282, 0xFF090B10)          // пустые зоны (Drop Files Here)
+    val panel get() = p(0xFF9E9E9E, 0xFF0E131B)       // слоты, микшер
+    val panel2 get() = p(0xFF8E8E8E, 0xFF172130)      // углублённые слоты, кнопки сцен
+    val btn get() = p(0xFFB6B6B6, 0xFF172130)         // спокойные матовые кнопки Live 11
+    val field get() = p(0xFFAEAEAE, 0xFF090B10)       // поля значений (BPM, позиция)
+    val line get() = p(0xFF5A5A5A, 0xFF1F4A5C)
     val text get() = p(0xFF000000, 0xFFCDEBF2)
     val dim get() = p(0xFF3E3E3E, 0xFF6C8794)
     val orange get() = p(0xFFFFAD00, 0xFF00F0FF)      // активная кнопка: янтарь Live / циан HUD

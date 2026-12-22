@@ -469,8 +469,8 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
                 val key = "$r:$sc"
                 val env = retEnvs[key] ?: 0
                 val isPlaying = ui.playing && ui.selScene == sc && env > 0
-                Row(Modifier.fillMaxWidth().height(ROW_H).padding(bottom = 1.dp, start = 2.dp, end = 2.dp)
-                    .background(if (env > 0) (if (r == 0) Pal.retA else Pal.retB).copy(alpha = if (isPlaying) 0.55f else 0.25f) else Pal.bg.copy(alpha = 0.45f))
+                Row(Modifier.fillMaxWidth().height(ROW_H).padding(bottom = 1.dp)
+                    .background(if (env > 0) (if (r == 0) Pal.retA else Pal.retB).copy(alpha = if (isPlaying) 0.55f else 0.28f) else Pal.panel2)
                     .clickable {
                         val next = (env + 1) % Names.clipEnv.size
                         retEnvs[key] = next
@@ -478,7 +478,7 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
                     .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(if (env == 0) "—" else "∿ ${Names.clipEnv[env].removePrefix("Env: ")}", color = if (env > 0) Pal.text else Pal.dim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(if (env == 0) "" else "∿ ${Names.clipEnv[env].removePrefix("Env: ")}", color = Pal.text, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (env > 0) Text("✕", color = Pal.dim, fontSize = 9.sp, modifier = Modifier.clickable { retEnvs.remove(key) })
                 }
             }
