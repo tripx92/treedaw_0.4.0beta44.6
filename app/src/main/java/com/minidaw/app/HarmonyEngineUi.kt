@@ -2,6 +2,7 @@
 package com.minidaw.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,12 +88,47 @@ fun HarmonyEngineCard(ui: UiState, t: TrackUi) {
     LaunchedEffect(t.id, ui.keyRoot, ui.keyScale) { ui.hxPushAll(t) }
     // живой детектор: последний аккорд, который сыграл процессор (пэды, клавиши, клип)
     LaunchedEffect(t.id, h.on) { val buf = IntArray(8); while (true) { val n = Native.harmLast(t.id, buf); val nm = if (n >= 2) Native.harmDetect(buf.copyOf(n), n, ui.keyRoot in flatRoots) else ""; if (nm != h.chord) h.chord = nm; delay(120) } }
-    Column(Modifier.width(430.dp).background(Pal.panel, RoundedCornerShape(4.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    var fullPads by remember(t.id) { mutableStateOf(false) }
+    if (!fullPads) {
+        Column(
+            Modifier.width(226.dp).background(Pal.panel, RoundedCornerShape(4.dp))
+                .border(1.dp, if (h.on) Pal.blue else Pal.line, RoundedCornerShape(4.dp)).padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Btn(if (h.on) "ON" else "OFF", h.on, Modifier.width(38.dp).height(24.dp), Pal.blue) { h.on = !h.on; ui.hxPushAll(t) }
+                Text("NOTE FX", color = Pal.blue, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                if (h.chord.isNotEmpty()) Text(h.chord, color = Pal.yellow, fontSize = 11.sp)
+                Btn("⤢ Pads", false, Modifier.width(54.dp).height(24.dp), Pal.orange) { fullPads = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chooser(Notes.names, ui.keyRoot, { ui.keyRoot = it }, Modifier.width(48.dp))
+                Chooser(ui.scaleNames, ui.keyScale, { ui.keyScale = it }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chooser(listOf("Chord", "Strum", "Arp", "Pulse"), h.mode, { h.mode = it; ui.hxPushAll(t) }, Modifier.weight(1f))
+                Chooser(listOf("Triad", "7th", "9th", "11th"), h.ext, { h.ext = it; ui.hxPushAll(t) }, Modifier.width(64.dp))
+                if (h.mode >= 2) Chooser(listOf("1/8", "1/16", "1/8T", "1/4"), h.rate, { h.rate = it; ui.hxPushAll(t) }, Modifier.width(56.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (h.mode == 1) "Strum" else "Gate", color = Pal.dim, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+                if (h.mode == 1) {
+                    HSlider(h.strum / 400f, { h.strum = (it * 400f).toInt().toFloat(); ui.hxPushAll(t) }, Modifier.weight(1f).height(14.dp), Pal.blue)
+                    Text("${h.strum.toInt()}ms", color = Pal.text, fontSize = 9.sp)
+                } else {
+                    HSlider((h.gate - 0.05f) / 0.95f, { h.gate = 0.05f + it * 0.95f; ui.hxPushAll(t) }, Modifier.weight(1f).height(14.dp), Pal.blue)
+                    Text("${(h.gate * 100).toInt()}%", color = Pal.text, fontSize = 9.sp)
+                }
+            }
+        }
+        return
+    }
+    Column(Modifier.width(430.dp).background(Pal.panel, RoundedCornerShape(4.dp)).border(1.dp, Pal.blue, RoundedCornerShape(4.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Btn(if (h.on) "ON" else "OFF", h.on, Modifier.width(44.dp).height(26.dp), Pal.green) { h.on = !h.on; ui.hxPushAll(t) }
-            Text("HARMONY ENGINE", color = Pal.orange, fontSize = 11.sp)
-            Text(if (h.chord.isEmpty()) "—" else h.chord, color = Pal.yellow, fontSize = 13.sp, modifier = Modifier.width(78.dp))
-            Text("${Notes.name(ui.keyRoot)} ${ui.scaleNames.getOrElse(ui.keyScale) { "" }}", color = Pal.dim, fontSize = 10.sp)
+            Btn(if (h.on) "ON" else "OFF", h.on, Modifier.width(44.dp).height(26.dp), Pal.blue) { h.on = !h.on; ui.hxPushAll(t) }
+            Text("NOTE FX / HARMONY", color = Pal.blue, fontSize = 11.sp)
+            Text(if (h.chord.isEmpty()) "—" else h.chord, color = Pal.yellow, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Btn("⤡ Mini", false, Modifier.width(56.dp).height(26.dp), Pal.orange) { fullPads = false }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Chooser(Notes.names, ui.keyRoot, { ui.keyRoot = it }, Modifier.width(52.dp))
