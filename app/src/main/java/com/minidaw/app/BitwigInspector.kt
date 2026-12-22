@@ -98,6 +98,55 @@ fun BitwigInspector(ui: UiState, modifier: Modifier = Modifier) {
                     }
                 }
 
+
+                // 1b. Bitwig Device Macros & Modulators (M1..M4 с мгновенной привязкой '→')
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
+                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("MACROS / MODS", color = Pal.green, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (ui.modBind >= 0) Text("M${ui.modBind + 1} BIND", color = MOD_COLORS[ui.modBind], fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    for (row in 0 until 2) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for (colIdx in 0 until 2) {
+                                val slot = row * 2 + colIdx
+                                val b = 65 + slot * 13
+                                val mType = t.cfg[b].toInt()
+                                val mCol = MOD_COLORS[slot]
+                                val binding = ui.modBind == slot
+                                val paramIdx = if (mType == 4) 4 else 1
+                                val valCur = if (mType == 0) 0f else t.cfg[b + paramIdx]
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Knob(
+                                        t.macroNames[slot],
+                                        valCur,
+                                        if (mType == 0) "Off" else "${(valCur * 100f).roundToInt()}%",
+                                        mCol,
+                                        { x ->
+                                            if (mType == 0) ui.setMod(t, slot, 0, 4f)
+                                            ui.setMod(t, slot, paramIdx, x)
+                                        },
+                                        default = 0f,
+                                        knob = 36.dp
+                                    )
+                                    Btn(
+                                        if (binding) "Bind ✓" else "M${slot + 1} →",
+                                        binding,
+                                        Modifier.width(56.dp).height(18.dp),
+                                        mCol
+                                    ) {
+                                        if (mType == 0) ui.setMod(t, slot, 0, 4f)
+                                        ui.modBind = if (binding) -1 else slot
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 2. Карточка клипа (Clip Inspector — если выбран клип)
                 if (clip != null && !clip.empty) {
                     Column(
