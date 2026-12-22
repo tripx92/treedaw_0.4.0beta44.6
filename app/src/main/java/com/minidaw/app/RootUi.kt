@@ -110,6 +110,7 @@ fun Root(ui: UiState) {
                     Box(Modifier.width(1.dp).height(36.dp).background(Pal.dim))
                 }
             }
+            if (!narrow) BitwigInspector(ui)
             Column(Modifier.weight(1f).fillMaxHeight()) {
               if (narrow && ui.showBrowser) BrowserPanel(ui, Modifier.weight(1f).fillMaxWidth()) else {
                 Box(Modifier.weight(1f).fillMaxWidth()) {

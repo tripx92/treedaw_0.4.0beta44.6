@@ -1,0 +1,156 @@
+package com.minidaw.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+@Composable
+fun BitwigInspector(ui: UiState, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(true) }
+    if (!open) {
+        Column(
+            modifier.width(22.dp).fillMaxHeight().background(Pal.panel).border(0.5.dp, Pal.line)
+                .clickable { open = true }.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("▸", color = Pal.orange, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            "INSPECTOR".forEach { ch ->
+                Text("$ch", color = Pal.dim, fontSize = 8.sp, lineHeight = 9.sp)
+            }
+        }
+        return
+    }
+
+    val t = ui.selectedTrack
+    val s = ui.selScene
+    val clip = if (t != null && s in 0 until Native.MAX_SCENES) t.clips[s] else null
+    val arrPlace = if (ui.tab == 1) ui.arr.selPlace else null
+
+    Column(
+        modifier.width(224.dp).fillMaxHeight().background(Pal.panel).border(0.5.dp, Pal.line).padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Шапка инспектора
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("INSPECTOR", color = Pal.orange, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Btn("◂", false, Modifier.size(20.dp)) { open = false }
+        }
+
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (t == null) {
+                Text(L("Выберите дорожку или клип", "Select a track or clip"), color = Pal.dim, fontSize = 11.sp)
+            } else {
+                // 1. Карточка дорожки (Track Inspector)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
+                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            Modifier.size(12.dp).clip(RoundedCornerShape(2.dp)).background(t.colorC)
+                                .clickable { t.color = t.color + 1 }
+                        )
+                        Text(
+                            t.name, color = Pal.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clickable { ui.dialog = "rename" }
+                        )
+                        Text(if (t.isInst) "MIDI" else if (t.isGroup) "GRP" else "AUD", color = Pal.dim, fontSize = 9.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Btn("M", t.cfg[7] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (t.cfg[7] > 0.5f) 0f else 1f) }
+                        Btn("S", t.cfg[8] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (t.cfg[8] > 0.5f) 0f else 1f) }
+                        if (!t.isGroup) Btn("R", t.armed, Modifier.weight(1f).fillMaxHeight(), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Knob("Volume", t.cfg[3], faderDb(t.cfg[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, knob = 40.dp)
+                        Knob("Pan", (t.cfg[4] + 1f) / 2f, panText(t.cfg[4]), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true, knob = 40.dp)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Knob("Send A", t.cfg[5], "${(t.cfg[5] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f, knob = 38.dp)
+                        Knob("Send B", t.cfg[6], "${(t.cfg[6] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f, knob = 38.dp)
+                    }
+                    if (!t.isGroup) {
+                        val ms = ((t.cfg[11] - 0.5f) * 200f).roundToInt()
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Delay", color = Pal.dim, fontSize = 9.sp)
+                            Btn("−", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[11] - 0.005f).coerceIn(0f, 1f)) }
+                            Text("$ms ms", color = Pal.text, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Btn("+", false, Modifier.size(20.dp)) { ui.setTrack(t, Native.T_DELAY, (t.cfg[11] + 0.005f).coerceIn(0f, 1f)) }
+                        }
+                    }
+                }
+
+                // 2. Карточка клипа (Clip Inspector — если выбран клип)
+                if (clip != null && !clip.empty) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
+                            .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("CLIP", color = Pal.blue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                clip.name, color = Pal.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).clickable { ui.dialog = "renameClip" }
+                            )
+                        }
+                        Text(
+                            String.format(java.util.Locale.US, "Length: %.2f bars  (%.1f beats)", clip.lenBeats / 4f, clip.lenBeats),
+                            color = Pal.dim, fontSize = 9.sp
+                        )
+                        Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val loopOn = clip.info.getOrNull(17)?.let { it > 0.5f } ?: false
+                            Btn("Loop", loopOn, Modifier.weight(1f).fillMaxHeight(), Pal.green) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f) }
+                            if (clip.type == 1) {
+                                val revOn = clip.info.getOrNull(18)?.let { it > 0.5f } ?: false
+                                Btn("Rev", revOn, Modifier.weight(1f).fillMaxHeight(), Pal.orange) { ui.setClip(t, s, Native.C_REVERSE, if (revOn) 0f else 1f) }
+                            }
+                            Btn("Edit", false, Modifier.weight(1f).fillMaxHeight(), Pal.blue) { LiveUi.openDetail(0) }
+                        }
+                        if (arrPlace != null) {
+                            Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Btn(if (arrPlace.muted) "Activate" else "Mute", arrPlace.muted, Modifier.weight(1f).fillMaxHeight(), Pal.red) {
+                                    arrPlace.muted = !arrPlace.muted; ui.arrPush()
+                                }
+                                Btn("Consolidate", false, Modifier.weight(1.2f).fillMaxHeight(), Pal.orange) {
+                                    ui.arrConsolidate(t, arrPlace)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Компактный блок Info View внизу инспектора
+        Column(
+            Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
+                .border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp)
+        ) {
+            Text(Help.title.ifEmpty { "Info View" }, color = Pal.text, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                Help.body.ifEmpty { L("Наведите курсор на элемент управления для подсказки.", "Hover over any control to see its description.") },
+                color = Pal.dim, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 4, overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
