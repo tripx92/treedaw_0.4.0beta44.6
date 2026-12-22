@@ -330,7 +330,7 @@ fun ArrangeView(ui: UiState) {
                                             .clickable {
                                                 ui.selTrack = t.id; ui.selScene = sc
                                                 if (!c.empty) {
-                                                    if (isPlay) ui.stopTrack(t) else ui.launchClip(t, sc)
+                                                    if (isPlay) ui.stopTrack(t) else { ui.press(t, sc); ui.release(t, sc) }
                                                 }
                                             },
                                         contentAlignment = Alignment.Center
