@@ -166,7 +166,7 @@ fun DetailBar(ui: UiState) {
     Row(Modifier.fillMaxWidth().height(24.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Btn("?", Help.infoOpen, Modifier.width(26.dp).fillMaxHeight(), Pal.orange) {
             Help.infoOpen = !Help.infoOpen
-            if (Help.infoOpen && !ui.inspectorOpen) ui.inspectorOpen = true
+            
         }
         Spacer(Modifier.weight(1f))
         val names = listOf("Clip", "Device", "Mix")
