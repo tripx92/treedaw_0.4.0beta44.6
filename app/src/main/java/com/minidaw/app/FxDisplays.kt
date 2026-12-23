@@ -1,5 +1,14 @@
 package com.minidaw.app
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.StrokeCap
+import kotlin.math.pow
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -133,7 +142,6 @@ internal fun FxRichDisplay(ui: UiState, t: TrackUi, slot: Int, type: Int, p: Flo
     }
 }
 
-@Composable
 @Composable
 private fun S4brRingKnob(
     value: Float,
@@ -304,7 +312,7 @@ internal fun S4brPanel(ui: UiState, t: TrackUi, slot: Int, p: FloatArray, bindCo
                 val xId = xoverIds[row]
                 val (fLo, fHi) = xoverRanges[row]
                 val xv = ext[xId].let { if (it <= 0f) xoverDefaults[row] else it.coerceIn(0f, 1f) }
-                val hz = (fLo * (fHi / fLo).pow(xv)).roundToInt()
+                val hz = (fLo * (fHi / fLo).pow(xv.toFloat())).roundToInt()
                 Row(
                     Modifier.fillMaxWidth().background(panelBg).padding(horizontal = 8.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
