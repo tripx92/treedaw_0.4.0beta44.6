@@ -236,13 +236,10 @@ struct FxS4br : Effect {
         if (id >= 0 && id < 32) ext[id] = clampf(val, 0.f, 1.f);
     }
 
-    void getExt(float* out, int maxN) const override {
-        int lim = std::min(maxN, 40);
-        for (int i = 0; i < lim; i++) out[i] = 0.f;
-        for (int i = 0; i < std::min(maxN, 32); i++) out[i] = ext[i];
-        if (maxN >= 36) {
-            for (int b = 0; b < 4; b++) out[32 + b] = grDisp[b];
-        }
+    float getExt(int id) const override {
+        if (id >= 0 && id < 32) return ext[id];
+        if (id >= 32 && id < 36) return grDisp[id - 32];
+        return 0.f;
     }
 
     void process(float* l, float* r, int n, const FxCtx&) override {
