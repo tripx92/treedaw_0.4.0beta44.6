@@ -274,6 +274,7 @@ public:
 class SamplerInst : public Instrument {
     struct V { bool on = false, gate = false, slice = false, rev = false; int note = -1, idx = -1; float vel = 0; double pos = 0, startPos = 0, endPos = 0; uint32_t age = 0; Adsr env; Biquad fl, fr; };
     V vs[8]; uint32_t clock = 0; SampleData* smp = nullptr; SliceSet* sl = nullptr; int root = 60;
+    float transSens = 0.55f;
     float peaks[128]{};
     int snapZero(int idx, int win = 96) const {
         if (!smp || !smp->l || smp->frames <= 4) return idx;
@@ -314,9 +315,13 @@ class SamplerInst : public Instrument {
         ns->pos[0] = 0;
         int count = 1;
         float envFast = 0.f, envSlow = 0.f;
-        int minGap = std::max(hop * 4, fr / 48);
+        float sens = clampf(transSens, 0.f, 1.f);
+        int minDiv = 12 + (int)(sens * 44.f);
+        int minGap = std::max(hop * 2, fr / minDiv);
+        float mult = 2.15f - sens * 0.95f;
+        float floorTh = 0.075f - sens * 0.058f;
         int lastPos = 0;
-        for (int st = 0; st < steps && count < 32; st++) {
+        for (int st = 0; st < steps && count < 48; st++) {
             int i0 = st * hop, i1 = std::min(fr, i0 + hop);
             float e = 0.f;
             for (int i = i0; i < i1; i++) {
@@ -324,9 +329,9 @@ class SamplerInst : public Instrument {
                 if (smp->r) a = std::max(a, std::fabs(smp->r[i]));
                 if (a > e) e = a;
             }
-            envFast += (e - envFast) * (e > envFast ? 0.65f : 0.12f);
+            envFast += (e - envFast) * (e > envFast ? 0.68f : 0.14f);
             envSlow += (e - envSlow) * 0.06f;
-            if (st > 1 && (i0 - lastPos) >= minGap && envFast > envSlow * 1.48f + 0.035f) {
+            if (st > 1 && (i0 - lastPos) >= minGap && envFast > envSlow * mult + floorTh) {
                 int sp = snapZero(i0, 128);
                 if (sp - lastPos >= minGap) {
                     ns->pos[count++] = sp;
@@ -393,6 +398,11 @@ public:
             int cmdVal = (int)std::round(val);
             if (cmdVal < 0) autoSliceTransients();
             else if (cmdVal >= 2) autoSliceGrid(cmdVal);
+            return;
+        }
+        if (id == 71) {
+            transSens = clampf(val, 0.f, 1.f);
+            if (mode() == 2) autoSliceTransients();
         }
     }
     float getExt(int id) const override {
@@ -416,6 +426,7 @@ public:
             for (const auto& x : vs) if (x.on && x.slice && x.age >= bestAge) { bestAge = x.age; bestIdx = x.idx; }
             return (float)bestIdx;
         }
+        if (id == 197) return transSens;
         return 0.f;
     }
     void noteOn(int note, float vel) override {
