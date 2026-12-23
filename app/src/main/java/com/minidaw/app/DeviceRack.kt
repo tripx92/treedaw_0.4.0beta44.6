@@ -917,7 +917,158 @@ private fun SamplerWaveView(
     }
 }
 
-// __SAMPLER_PANEL_PLACEHOLDER__
+@Composable
+private fun SamplerAdsrPreview(a: Float, d: Float, s: Float, r: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF12151A)).border(1.dp, Pal.line, RoundedCornerShape(3.dp))) {
+        val w = size.width; val h = size.height
+        val pad = 4.dp.toPx()
+        val uw = max(8f, w - pad * 2f); val uh = max(8f, h - pad * 2f)
+        val xA = pad + uw * (0.04f + a * 0.28f)
+        val xD = xA + uw * (0.06f + d * 0.28f)
+        val xS = xD + uw * 0.16f
+        val xR = min(w - pad, xS + uw * (0.06f + r * 0.26f))
+        val yBot = h - pad
+        val yTop = pad
+        val ySus = yBot - uh * s.coerceIn(0f, 1f)
+
+        val path = Path().apply {
+            moveTo(pad, yBot)
+            lineTo(xA, yTop)
+            lineTo(xD, ySus)
+            lineTo(xS, ySus)
+            lineTo(xR, yBot)
+        }
+        drawPath(path, Pal.orange, style = Stroke(1.8.dp.toPx()))
+        drawCircle(Pal.orange, 2.5.dp.toPx(), Offset(xA, yTop))
+        drawCircle(Pal.orange, 2.5.dp.toPx(), Offset(xD, ySus))
+        drawCircle(Pal.orange, 2.5.dp.toPx(), Offset(xR, yBot))
+    }
+}
+
+@Composable
+private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?, expanded: Boolean = false) {
+    val c = t.cfg
+    val mode = min(2, (c[25 + 11] * 3f).toInt())
+    val startV = c[25 + 0].coerceIn(0f, 1f)
+    val loopOn = c[25 + 1] > 0.5f
+    val endV = c[25 + 12].coerceIn(0.01f, 1f)
+    val revOn = c[25 + 14] > 0.5f
+    val ext = remember(t.id) { FloatArray(640) }
+    ui.tick
+    Native.instExt(t.id, ext)
+    val sliceCount = ext[2].toInt().coerceIn(0, 64)
+    val playingSlice = ext[196].toInt()
+    val transSens = ext[197].let { if (it in 0.001f..1f) it else 0.55f }
+    val rootMidi = ext[3].toInt().let { if (it in 24..84) it else 60 }
+    val rootList = remember { (24..84).map { "${arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")[it % 12]}${it / 12 - 1}" } }
+    var tab by remember(t.id) { mutableIntStateOf(0) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf("Classic", "1-Shot", "Slice").forEachIndexed { idx, label ->
+                Btn(label, mode == idx, Modifier.width(52.dp).height(21.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Root", fontSize = 9.sp, color = Pal.dim)
+            Chooser(rootList, (rootMidi - 24).coerceIn(0, 60), { idx -> ui.setExt(t, 3, (24 + idx).toFloat()) }, Modifier.width(50.dp))
+            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(60.dp).height(21.dp), Pal.blue) { ui.showBrowser = true }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Btn("REV", revOn, Modifier.width(38.dp).height(20.dp), Pal.red) { ui.setInst(t, 14, if (revOn) 0f else 1f) }
+            Btn("LOOP", loopOn, Modifier.width(42.dp).height(20.dp), Pal.blue) { ui.setInst(t, 1, if (loopOn) 0f else 1f) }
+            Box(Modifier.width(1.dp).height(14.dp).background(Pal.line))
+            listOf(4 to "÷4", 8 to "÷8", 16 to "÷16", -1 to "Trans").forEach { (divVal, lbl) ->
+                val isCur = (divVal > 0 && mode == 2 && sliceCount == divVal)
+                Btn(lbl, isCur, Modifier.width(if (divVal < 0) 42.dp else 30.dp).height(20.dp), Color(0xFF38E8FF)) {
+                    ui.setExt(t, 70, divVal.toFloat())
+                }
+            }
+            Text("Sens", fontSize = 8.sp, color = Pal.dim)
+            Box(
+                Modifier.width(42.dp).height(16.dp).clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF15181E)).border(1.dp, Pal.line, RoundedCornerShape(2.dp))
+                    .pointerInput(t.id) {
+                        detectDragGestures { ch, _ ->
+                            ch.consume()
+                            val v = (ch.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            ui.setExt(t, 71, v)
+                        }
+                    }
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(transSens).background(Color(0xFF38E8FF).copy(alpha = 0.55f)))
+                Text("${(transSens * 100).roundToInt()}%", fontSize = 8.sp, color = Color.White, modifier = Modifier.align(Alignment.Center))
+            }
+            Spacer(Modifier.weight(1f))
+            if (mode == 2 && playingSlice in 0 until sliceCount) {
+                Text("S${playingSlice + 1}", fontSize = 9.sp, color = Color(0xFF38E8FF))
+            }
+        }
+
+        SamplerWaveView(ui, t, ext, mode, startV, loopOn, endV, if (expanded) 148 else 68)
+        if (expanded) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Sample & Pitch", fontSize = 10.sp, color = Pal.dim)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for (i in listOf(0, 12, 2, 13, 10)) {
+                            val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                            val lbl = if (i == 12) "End" else if (i == 13) "Gate" else Names.instParams[5][i]
+                            Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 2) 0.5f else if (i == 12) 1f else if (i == 10) 0.85f else 0f,
+                                mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                                onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 42.dp)
+                        }
+                    }
+                }
+                Column(Modifier.weight(1.2f).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Filter & Envelope", fontSize = 10.sp, color = Pal.dim)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        for (i in listOf(3, 4, 5, 6, 7, 8, 9)) {
+                            val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                            Knob(Names.instParams[5][i], v, samplerText(i, v), Pal.orange, set, default = if (i == 3 || i == 8) 1f else 0f,
+                                mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                                onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 40.dp)
+                        }
+                        SamplerAdsrPreview(c[25 + 6], c[25 + 7], c[25 + 8], c[25 + 9], Modifier.width(74.dp).height(46.dp))
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Btn("Sample", tab == 0, Modifier.width(62.dp).height(19.dp), Pal.orange) { tab = 0 }
+                Btn("Filter & Env", tab == 1, Modifier.width(76.dp).height(19.dp), Pal.orange) { tab = 1 }
+                Spacer(Modifier.weight(1f))
+                SamplerAdsrPreview(c[25 + 6], c[25 + 7], c[25 + 8], c[25 + 9], Modifier.width(68.dp).height(19.dp))
+            }
+            if (tab == 0) {
+                Row(
+                    Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    for (i in listOf(0, 12, 2, 13, 6, 9, 10)) {
+                        val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                        val lbl = if (i == 12) "End" else if (i == 13) "Gate" else Names.instParams[5][i]
+                        Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 2) 0.5f else if (i == 12) 1f else if (i == 10) 0.85f else 0f,
+                            mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                            onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    for (i in listOf(3, 4, 5, 6, 7, 8, 9)) {
+                        val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
+                        Knob(Names.instParams[5][i], v, samplerText(i, v), Pal.orange, set, default = if (i == 3 || i == 8) 1f else 0f,
+                            mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
+                            onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
+                    }
+                }
+            }
+        }
+    }
+}
 
 private fun wtMiniText(i: Int, v: Float): String {
     val us = java.util.Locale.US
@@ -1046,7 +1197,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     var full by remember { mutableStateOf(false) }
     if (full) {
         if (t.instType == 5) {
-            Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { full = false }, properties = wideDialogProperties(dismissOnClickOutside = false)) {
                 Column(
                     Modifier.fillMaxWidth(0.94f).background(Pal.panel, RoundedCornerShape(6.dp))
                         .border(1.dp, Pal.orange, RoundedCornerShape(6.dp)).padding(10.dp),
@@ -1251,7 +1402,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
     val fxMeters = remember(t.id) { FloatArray(32) }
     ui.tick
     Native.fxMeters(t.id, fxMeters)
-    val trkLv = max(t.meterL, t.meterR).coerceIn(0f, 1f)
+    val trkLv = t.meter.coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ModStrip(ui, t)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
