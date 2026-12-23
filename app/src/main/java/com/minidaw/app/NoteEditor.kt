@@ -191,22 +191,21 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
     val dark = remember(dens) { android.graphics.Paint().apply { isAntiAlias = true; textSize = 8f * dens; color = 0xFF000000.toInt() } }
 
     Column(modifier.background(Pal.bg)) {
-        // ---- панель инструментов (прокручивается по горизонтали)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        // ---- компактная панель инструментов пиано-ролла
+        Row(Modifier.fillMaxWidth().background(Pal.panel).padding(horizontal = 4.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!readOnly) {
-                Btn("DRAW", mode == 0, Modifier.width(52.dp).height(28.dp), Pal.orange) { mode = 0; sel.clear() }
-                Btn("SELECT", mode == 1, Modifier.width(60.dp).height(28.dp), Pal.blue) { mode = 1 }
+                Btn("DRAW", mode == 0, Modifier.width(50.dp).height(26.dp), Pal.orange) { mode = 0; sel.clear() }
+                Btn("SELECT", mode == 1, Modifier.width(58.dp).height(26.dp), Pal.blue) { mode = 1 }
+                Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
             }
-            Btn("FOLD", fold, Modifier.width(46.dp).height(28.dp), Pal.green) { fold = !fold }
-            Btn("SCALE", scaleOnly, Modifier.width(54.dp).height(28.dp), Pal.green) { scaleOnly = !scaleOnly }
-            Btn("VEL", velOpen, Modifier.width(40.dp).height(28.dp), Pal.yellow) { velOpen = !velOpen }
-            if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(52.dp).height(28.dp), Pal.orange) { toolsOpen = !toolsOpen }
+            Btn("FOLD", fold, Modifier.width(44.dp).height(26.dp), Pal.green) { fold = !fold }
+            Btn("SCALE", scaleOnly, Modifier.width(52.dp).height(26.dp), Pal.green) { scaleOnly = !scaleOnly }
+            Btn("VEL", velOpen, Modifier.width(38.dp).height(26.dp), Pal.yellow) { velOpen = !velOpen }
+            if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(50.dp).height(26.dp), Pal.orange) { toolsOpen = !toolsOpen }
+            Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
             Text("Grid", fontSize = 10.sp, color = Pal.dim)
-            Chooser(listOf("1/4", "1/8", "1/16", "1/32", "1/64"), gridIdx, { gridIdx = it }, Modifier.width(58.dp))
-            Text("Key", fontSize = 10.sp, color = Pal.dim)
-            Chooser(NOTE_NAMES.toList(), ui.keyRoot, { ui.keyRoot = it }, Modifier.width(52.dp))
-            Chooser(ui.scaleNames, ui.keyScale, { ui.keyScale = it }, Modifier.width(140.dp))
-            Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(28.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
+            Chooser(listOf("1/4", "1/8", "1/16", "1/32", "1/64"), gridIdx, { gridIdx = it }, Modifier.width(56.dp))
+            Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(26.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
             if (!readOnly) {
                 Btn("FIT", false, Modifier.width(36.dp).height(28.dp)) { for (i in notes.indices) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0], nn[1], snapPitch(nn[2].toInt()).toFloat(), nn[3]) }; commit() }
                 if (mode == 1) {
@@ -439,22 +438,31 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 }) {
                 v.rev; val d = v.dens; val w = size.width; val h = size.height
                 val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else startB + len; val lB = if (v.pl >= 0f) v.pl else startB + lsB
-                // строки
+                // строки (спокойная контрастная подсветка тоники, ступеней гаммы и чёрных клавиш)
                 for (ri in 0 until v.rows.size) {
                     val y = ri * v.rh - v.sy; if (y > h || y + v.rh < 0f) continue
-                    val p = v.rows[ri]
-                    if (p % 12 == ui.keyRoot) drawRect(Pal.orange.copy(alpha = 0.34f), Offset(0f, y), Size(w, v.rh))
-                    else if (v.inKey(p)) drawRect(Color(0xFF223245), Offset(0f, y), Size(w, v.rh))
-                    else drawRect(Color(0xFF05080C), Offset(0f, y), Size(w, v.rh))
-                    if (p % 12 == 0) drawLine(Pal.line, Offset(0f, y + v.rh), Offset(w, y + v.rh), 1f)
+                    val p = v.rows[ri]; val pc = p % 12
+                    val rowCol = when {
+                        pc == ui.keyRoot -> Pal.orange.copy(alpha = 0.22f)
+                        v.inKey(p) -> Color(0xFF1D242E)
+                        pc in BLACK -> Color(0xFF0E1217)
+                        else -> Color(0xFF131820)
+                    }
+                    drawRect(rowCol, Offset(0f, y), Size(w, v.rh))
+                    drawLine(Color.White.copy(alpha = if (pc == 0) 0.16f else 0.05f), Offset(0f, y + v.rh), Offset(w, y + v.rh), if (pc == 0) 1.2f else 0.8f)
                 }
-                // сетка: строго соответствует выбранному шагу v.grid (включая триоли)
+                // сетка: чёткое разделение тактов, четвертей и долей выбранного шага v.grid
                 var step = v.grid.coerceAtLeast(0.03125f)
                 while (step * v.bw < 9f * d && step < 32f) step *= 2f
                 var b = floor(v.sx / v.bw / step) * step
                 while (b * v.bw - v.sx < w) {
                     val x = b * v.bw - v.sx; val bar = abs(b / 4f - round(b / 4f)) < 1e-3f; val beat = abs(b - round(b)) < 1e-3f
-                    drawLine(if (bar) Pal.orange.copy(alpha = 0.65f) else Pal.line.copy(alpha = if (beat) 0.55f else 0.26f), Offset(x, 0f), Offset(x, h), if (bar) 1.3f else 1f); b += step
+                    val lineCol = when {
+                        bar -> Pal.orange.copy(alpha = 0.72f)
+                        beat -> Color.White.copy(alpha = 0.24f)
+                        else -> Color.White.copy(alpha = 0.08f)
+                    }
+                    drawLine(lineCol, Offset(x, 0f), Offset(x, h), if (bar) 1.5f else if (beat) 1.1f else 0.8f); b += step
                 }
                 // затемнение вне региона Start..End и до Loop Start (первый проход)
                 val xs = sB * v.bw - v.sx; val xe = eB * v.bw - v.sx; val xl = lB * v.bw - v.sx

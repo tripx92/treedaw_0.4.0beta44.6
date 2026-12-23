@@ -145,7 +145,7 @@ fun DeviceCardPublic(title: String, accent: Color, modifier: Modifier = Modifier
 
 @Composable
 private fun DeviceCard(title: String, accent: Color, modifier: Modifier = Modifier, power: Boolean? = null, onPower: () -> Unit = {}, header: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.background(Pal.panel, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // заголовок в стиле Live: кружок-активатор слева, название, затем элементы шапки
         Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (power != null) Box(Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (power) Pal.orange else Pal.btn).border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape).pointerHoverIcon(Cursors.hand).clickable(onClick = onPower))
@@ -422,7 +422,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     var expanded by remember(t.id, slot) { mutableStateOf(false) }
     if (expanded && type >= 0) FxExpandedDialog(ui, t, slot) { expanded = false }
-    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25 || type == PRO_EQ_TYPE) 430.dp else if (type == 26) 352.dp else if (type == 18) 368.dp else if (type >= 19) 344.dp else 262.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
+    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25 || type == PRO_EQ_TYPE) 430.dp else if (type == 21) 384.dp else if (type == 26) 356.dp else if (type == 18) 372.dp else if (type >= 19) 352.dp else 284.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
         Chooser(listOf("— empty —") + Names.fx, type + 1, { ui.setFxType(t, slot, it - 1) }, Modifier.width(104.dp))
         if (type >= 0) Btn("⤢", false, Modifier.size(22.dp), Pal.blue) { expanded = true }
     }) {
@@ -679,9 +679,9 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
     val cols = max(4, (names.size + 1) / 2)
     val cardW = when (t.instType) {
-        5 -> 422.dp
-        7 -> 462.dp
-        else -> max(280, cols * 56 + 22).dp
+        5 -> 468.dp
+        7 -> 492.dp
+        else -> max(292, cols * 56 + 26).dp
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(116.dp))
@@ -839,7 +839,7 @@ private fun DropDeviceZone(title: String, hint: String, accent: Color, options: 
     val hovered by hov.collectIsHoveredAsState()
     LaunchedEffect(hovered, title) { if (hovered) Help.hover(title, hint) else Help.clearHover(title) }
     Column(
-        modifier.width(196.dp).heightIn(min = 132.dp)
+        modifier.width(196.dp).fillMaxHeight().heightIn(min = 160.dp)
             .background(Pal.panel2.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
             .border(1.dp, if (hovered) accent else Pal.line, RoundedCornerShape(3.dp))
             .hoverable(hov).padding(10.dp),
@@ -889,7 +889,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
             }
         }
         Row(
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth().height(IntrinsicSize.Max)
                 .mouseButtons(onWheel = { dy, _ ->
                     if (MouseMods.shift || rackScroll.maxValue > 0) {
                         rackScope.launch { rackScroll.scrollTo((rackScroll.value + dy * 70f).roundToInt().coerceIn(0, rackScroll.maxValue)) }
@@ -898,7 +898,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
                 })
                 .horizontalScroll(rackScroll),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             if (t.isInst) {
                 if (t.instType < 0) {

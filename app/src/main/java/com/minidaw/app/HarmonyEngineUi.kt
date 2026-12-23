@@ -91,9 +91,9 @@ fun HarmonyEngineCard(ui: UiState, t: TrackUi) {
     var fullPads by remember(t.id) { mutableStateOf(false) }
     if (!fullPads) {
         Column(
-            Modifier.width(226.dp).background(Pal.panel, RoundedCornerShape(4.dp))
-                .border(1.dp, if (h.on) Pal.blue else Pal.line, RoundedCornerShape(4.dp)).padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            Modifier.width(232.dp).fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp))
+                .border(1.dp, if (h.on) Pal.blue else Pal.line, RoundedCornerShape(3.dp)).padding(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Btn(if (h.on) "ON" else "OFF", h.on, Modifier.width(38.dp).height(24.dp), Pal.blue) { h.on = !h.on; ui.hxPushAll(t) }
