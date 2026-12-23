@@ -399,7 +399,7 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
             23 -> Eq8Panel(ui, t, slot)
             24 -> LoopletPanel(ui, t, slot)
             25 -> MbRackPanel(ui, t, slot)
-            26 -> St4bPanel(ui, t, slot, p, null)
+            26 -> S4brPanel(ui, t, slot, p, null, expanded = true)
             PRO_EQ_TYPE -> EqProPanel(ui, t, slot)
             else -> FxRichDisplay(ui, t, slot, type, p)
         }
@@ -422,7 +422,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
     val p = FloatArray(8) { c[fxParamIdx(slot, it)] }
     var expanded by remember(t.id, slot) { mutableStateOf(false) }
     if (expanded && type >= 0) FxExpandedDialog(ui, t, slot) { expanded = false }
-    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25 || type == PRO_EQ_TYPE) 430.dp else if (type == 21) 384.dp else if (type == 26) 356.dp else if (type == 18) 372.dp else if (type >= 19) 352.dp else 284.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
+    DeviceCard(if (type < 0) "FX ${slot + 1}" else "", if (type >= 0 && on) Pal.yellow else Pal.dim, Modifier.width(if (type == 24) 480.dp else if (type == 22 || type == 23 || type == 25 || type == PRO_EQ_TYPE) 430.dp else if (type == 21) 384.dp else if (type == 26) 388.dp else if (type == 18) 372.dp else if (type >= 19) 352.dp else 284.dp), power = if (type >= 0) on else null, onPower = { ui.bypassFx(t, slot, !on) }, header = {
         Chooser(listOf("— empty —") + Names.fx, type + 1, { ui.setFxType(t, slot, it - 1) }, Modifier.width(104.dp))
         if (type >= 0) Btn("⤢", false, Modifier.size(22.dp), Pal.blue) { expanded = true }
     }) {
@@ -438,7 +438,7 @@ private fun FxCard(ui: UiState, t: TrackUi, slot: Int) {
         if (type == 23) Eq8Panel(ui, t, slot)
         if (type == 24) LoopletPanel(ui, t, slot)
         if (type == 25) MbRackPanel(ui, t, slot)
-        if (type == 26) { St4bPanel(ui, t, slot, p, bindCol); return@DeviceCard }
+        if (type == 26) { S4brPanel(ui, t, slot, p, bindCol, expanded = false); return@DeviceCard }
         if (type == PRO_EQ_TYPE) ProEqMini(ui, t, slot)
         FxRichDisplay(ui, t, slot, type, p)
         val names = if (type == PRO_EQ_TYPE) emptyList() else Names.fxParams.getOrNull(type) ?: emptyList()
