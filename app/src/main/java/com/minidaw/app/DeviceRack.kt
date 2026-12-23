@@ -471,6 +471,153 @@ private fun samplerText(i: Int, v: Float): String {
 }
 
 @Composable
+private fun GenomePanel(ui: UiState, t: TrackUi, bindCol: Color?) {
+    val c = t.cfg
+    val ext = remember(t.id) { FloatArray(640) }
+    ui.tick
+    Native.instExt(t.id, ext)
+
+    val branchSel = ext[24].roundToInt().let { if (it in 0..11) it else -1 }
+    val seedId = ext[25].toInt().coerceAtLeast(1)
+    val bgCol = if (Pal.live) Color(0xFF171B1E) else Color(0xFF0A0D10)
+    val accentMint = Color(0xFF52E3A6)
+    val accentAmber = Color(0xFFFFB84D)
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Btn("New Seed", false, Modifier.width(68.dp).height(22.dp), accentMint) {
+                val rnd = ((System.nanoTime() xor (seedId * 2654435761L)) and 0xFFFFL).toFloat() + 1f
+                ui.setExt(t, 30, rnd)
+            }
+            Btn("Mutate", false, Modifier.width(56.dp).height(22.dp), accentAmber) {
+                ui.setExt(t, 31, 0.22f)
+            }
+            Btn("Plant", branchSel >= 0, Modifier.width(52.dp).height(22.dp), Pal.orange) {
+                if (branchSel >= 0) ui.setExt(t, 32, branchSel.toFloat())
+            }
+            Spacer(Modifier.weight(1f))
+            val tag = if (branchSel >= 0) "Branch #${branchSel + 1}" else "Seed #$seedId"
+            Text(tag, fontSize = 9.sp, color = if (branchSel >= 0) accentAmber else accentMint, maxLines = 1)
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Интерактивный органический сад: центральное Семя + 12 радиальных ветвей-мутантов
+            Box(
+                Modifier.width(154.dp).height(118.dp).clip(RoundedCornerShape(4.dp))
+                    .background(bgCol).border(1.dp, Pal.line, RoundedCornerShape(4.dp))
+                    .pointerInput(t.id) {
+                        detectTapGestures { pos ->
+                            val cx = size.width * 0.5f
+                            val cy = size.height * 0.5f
+                            val dx = pos.x - cx
+                            val dy = pos.y - cy
+                            val dist = sqrt(dx * dx + dy * dy)
+                            val maxR = min(cx, cy) - 10.dp.toPx()
+                            var picked = -1
+                            if (dist > 14.dp.toPx()) {
+                                var bestD = 18.dp.toPx()
+                                for (k in 0 until 12) {
+                                    var diff = 0f
+                                    for (g in 0 until 8) {
+                                        diff += abs(ext[100 + k * 24 + g] - ext[g])
+                                    }
+                                    val lenNorm = (0.42f + (diff / 8f) * 1.45f).coerceIn(0.38f, 0.96f)
+                                    val ang = (k * (2.0 * PI / 12.0) - PI / 2.0) + (ext[100 + k * 24 + 4] - 0.5f) * 0.24
+                                    val bx = cx + (cos(ang) * maxR * lenNorm).toFloat()
+                                    val by = cy + (sin(ang) * maxR * lenNorm).toFloat()
+                                    val d = sqrt((pos.x - bx) * (pos.x - bx) + (pos.y - by) * (pos.y - by))
+                                    if (d < bestD) { bestD = d; picked = k }
+                                }
+                            }
+                            ui.setExt(t, 24, picked.toFloat())
+                            // Короткий превью-импульс при выборе семени или ветви
+                            Native.cmd(Native.OP_NOTE_ON, t.id, 60, 0, 0.78f, 0f)
+                        }
+                    }
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
+                    val maxR = min(cx, cy) - 10.dp.toPx()
+                    drawCircle(Color.White.copy(alpha = 0.05f), maxR * 0.52f, Offset(cx, cy), style = Stroke(1f))
+                    drawCircle(Color.White.copy(alpha = 0.05f), maxR * 0.92f, Offset(cx, cy), style = Stroke(1f))
+
+                    for (k in 0 until 12) {
+                        var diff = 0f
+                        for (g in 0 until 8) {
+                            diff += abs(ext[100 + k * 24 + g] - ext[g])
+                        }
+                        val lenNorm = (0.42f + (diff / 8f) * 1.45f).coerceIn(0.38f, 0.96f)
+                        val ang = (k * (2.0 * PI / 12.0) - PI / 2.0) + (ext[100 + k * 24 + 4] - 0.5f) * 0.24
+                        val bx = cx + (cos(ang) * maxR * lenNorm).toFloat()
+                        val by = cy + (sin(ang) * maxR * lenNorm).toFloat()
+
+                        val isSel = branchSel == k
+                        val fmGene = ext[100 + k * 24 + 1]
+                        val nodeCol = when {
+                            isSel -> accentAmber
+                            fmGene > 0.55f -> Color(0xFF4ADEDE)
+                            else -> accentMint
+                        }
+
+                        // Органический изогнутый стебель ветви
+                        val perp = ang + PI * 0.5
+                        val bend = (ext[100 + k * 24 + 2] - 0.5f) * 14.dp.toPx()
+                        val mx = (cx + bx) * 0.5f + (cos(perp) * bend).toFloat()
+                        val my = (cy + by) * 0.5f + (sin(perp) * bend).toFloat()
+                        val stem = Path().apply {
+                            moveTo(cx, cy)
+                            quadraticBezierTo(mx, my, bx, by)
+                        }
+                        drawPath(stem, nodeCol.copy(alpha = if (isSel) 0.95f else 0.42f), style = Stroke(if (isSel) 2.2.dp.toPx() else 1.3.dp.toPx()))
+                        drawCircle(nodeCol, if (isSel) 5.dp.toPx() else 3.4.dp.toPx(), Offset(bx, by))
+                        if (isSel) {
+                            drawCircle(Color.White, 2.dp.toPx(), Offset(bx, by))
+                        }
+                    }
+
+                    // Центральное Семя (Seed Core)
+                    val seedActive = branchSel < 0
+                    drawCircle(if (seedActive) accentMint else Color(0xFF2B353B), 8.5.dp.toPx(), Offset(cx, cy))
+                    drawCircle(if (seedActive) Color.White else accentMint.copy(alpha = 0.75f), 4.dp.toPx(), Offset(cx, cy))
+                }
+            }
+
+            // 5 макро-регуляторов Genome справа от радара
+            val names = Names.instParams.getOrNull(9) ?: listOf("Atonality", "Release", "Tone", "Tuning", "Volume")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for (i in 0 until min(3, names.size)) {
+                        val v = c[25 + i]
+                        val txt = when (i) {
+                            1 -> "${(20f * 200f.pow(v)).roundToInt()} ms"
+                            else -> "${(v * 100f).roundToInt()}%"
+                        }
+                        Knob(names[i], v, txt, if (i == 0) accentMint else accentAmber, { ui.setInst(t, i, it) },
+                            mods = ui.modsOn(t, 5, 0, i), bindColor = bindCol,
+                            bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 5, 0, i) else 0f,
+                            onBind = { d -> ui.bindRoute(t, ui.modBind, 5, 0, i, d) }, knob = 40.dp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for (i in 3 until min(5, names.size)) {
+                        val v = c[25 + i]
+                        val txt = when (i) {
+                            3 -> String.format(java.util.Locale.US, "%+.0f ct", (v - 0.5f) * 200f)
+                            else -> String.format(java.util.Locale.US, "%.1f dB", (v - 0.8f) * 30f)
+                        }
+                        Knob(names[i], v, txt, Pal.orange, { ui.setInst(t, i, it) },
+                            mods = ui.modsOn(t, 5, 0, i), bindColor = bindCol,
+                            bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 5, 0, i) else 0f,
+                            onBind = { d -> ui.bindRoute(t, ui.modBind, 5, 0, i, d) }, knob = 40.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     val c = t.cfg
     val mode = min(2, (c[25 + 11] * 3f).toInt())
@@ -773,6 +920,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     val cardW = when (t.instType) {
         5 -> 468.dp
         7 -> 492.dp
+        9 -> 446.dp
         else -> max(292, cols * 56 + 26).dp
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
@@ -782,6 +930,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
         when (t.instType) {
             5 -> SamplerPanel(ui, t, bindCol)
             7 -> WavetableMiniPanel(ui, t, bindCol)
+            9 -> GenomePanel(ui, t, bindCol)
             else -> RichInstPanel(ui, t, bindCol)
         }
     }
