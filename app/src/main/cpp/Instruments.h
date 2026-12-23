@@ -274,16 +274,57 @@ public:
 class SamplerInst : public Instrument {
     struct V { bool on = false, gate = false, slice = false; int note = -1, idx = -1; float vel = 0; double pos = 0, endPos = 0; uint32_t age = 0; Adsr env; Biquad fl, fr; };
     V vs[8]; uint32_t clock = 0; SampleData* smp = nullptr; SliceSet* sl = nullptr; int root = 60;
+    float peaks[128]{};
     int mode() const { float m = v(11); return m < 0.34f ? 0 : (m < 0.67f ? 1 : 2); }
+    void rebuildPeaks(const SampleData* s) {
+        for (int k = 0; k < 128; k++) peaks[k] = 0.f;
+        if (!s || s->frames <= 0 || !s->l) return;
+        int fr = s->frames;
+        float maxPk = 1e-5f;
+        for (int k = 0; k < 128; k++) {
+            int i0 = (int)((long long)k * fr / 128);
+            int i1 = std::max(i0 + 1, (int)((long long)(k + 1) * fr / 128));
+            int step = std::max(1, (i1 - i0) / 64);
+            float pk = 0.f;
+            for (int i = i0; i < i1 && i < fr; i += step) {
+                float a = std::fabs(s->l[i]);
+                if (s->r) a = std::max(a, std::fabs(s->r[i]));
+                if (a > pk) pk = a;
+            }
+            peaks[k] = pk;
+            if (pk > maxPk) maxPk = pk;
+        }
+        float inv = 1.f / maxPk;
+        for (int k = 0; k < 128; k++) peaks[k] = clampf(peaks[k] * inv, 0.f, 1.f);
+    }
 public:
     static constexpr int SLICE_BASE = 36;
     SamplerInst() { type = 5; float d[16] = {0.f, 0.f, 0.5f, 1.f, 0.1f, 0.f, 0.f, 0.5f, 1.f, 0.3f, 0.8f}; for (int i = 0; i < 16; i++) p[i] = i < 11 ? d[i] : 0.5f; p[11] = 0.f; p[12] = 1.f; p[13] = 0.f; }
     ~SamplerInst() override { sampleRelease(smp); delete sl; }
     SampleData* swapSample(SampleData* s, int rootNote) override {
         for (auto& x : vs) { x.on = false; x.env.kill(); }
+        rebuildPeaks(s);
         SampleData* o = smp; smp = s; root = rootNote; return o;
     }
     SliceSet* swapSlices(SliceSet* s) override { for (auto& x : vs) if (x.slice) { x.on = false; x.env.kill(); } SliceSet* o = sl; sl = s; return o; }
+    float getExt(int id) const override {
+        if (id == 0) return (smp && smp->frames > 0) ? 1.f : 0.f;
+        if (id == 1) {
+            if (!smp || smp->frames <= 0) return -1.f;
+            uint32_t bestAge = 0; double bestPos = -1.0;
+            for (const auto& x : vs) if (x.on && x.age >= bestAge) { bestAge = x.age; bestPos = x.pos; }
+            return bestPos >= 0.0 ? clampf((float)(bestPos / (double)smp->frames), 0.f, 1.f) : -1.f;
+        }
+        if (id == 2) return sl ? (float)sl->n : 0.f;
+        if (id == 3) return (float)root;
+        if (id >= 4 && id < 68) {
+            int idx = id - 4;
+            if (!sl || idx >= sl->n || !smp || smp->frames <= 0) return -1.f;
+            return clampf((float)sl->pos[idx] / (float)smp->frames, 0.f, 1.f);
+        }
+        if (id >= 68 && id < 196) return peaks[id - 68];
+        return 0.f;
+    }
     void noteOn(int note, float vel) override {
         if (!smp) return;
         int md = mode(), fr = smp->frames; int idx = -1; double start, endp; bool isSlice = false;
