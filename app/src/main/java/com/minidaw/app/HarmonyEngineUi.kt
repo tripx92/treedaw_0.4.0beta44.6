@@ -9,7 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,12 +93,59 @@ fun HarmonyEngineCard(ui: UiState, t: TrackUi) {
     // живой детектор: последний аккорд, который сыграл процессор (пэды, клавиши, клип)
     LaunchedEffect(t.id, h.on) { val buf = IntArray(8); while (true) { val n = Native.harmLast(t.id, buf); val nm = if (n >= 2) Native.harmDetect(buf.copyOf(n), n, ui.keyRoot in flatRoots) else ""; if (nm != h.chord) h.chord = nm; delay(120) } }
     var fullPads by remember(t.id) { mutableStateOf(false) }
+    var collapsed by remember(t.id) { mutableStateOf(false) }
+    if (!fullPads && collapsed) {
+        Column(
+            Modifier.width(34.dp).fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp))
+                .border(1.dp, if (h.on) Pal.blue else Pal.line, RoundedCornerShape(3.dp))
+                .padding(vertical = 5.dp, horizontal = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                Modifier.size(13.dp).clip(CircleShape)
+                    .background(if (h.on) Pal.blue else Pal.btn)
+                    .border(1.dp, Pal.line, CircleShape)
+                    .clickable { h.on = !h.on; ui.hxPushAll(t) }
+            )
+            Box(
+                Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)).background(Pal.panel2)
+                    .clickable { collapsed = false },
+                contentAlignment = Alignment.Center
+            ) { Text("▶", color = Pal.text, fontSize = 8.sp) }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    "NOTE FX",
+                    color = if (h.on) Pal.text else Pal.dim,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.graphicsLayer { rotationZ = -90f }.width(110.dp)
+                )
+            }
+        }
+        return
+    }
     if (!fullPads) {
         Column(
             Modifier.width(232.dp).fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp))
                 .border(1.dp, if (h.on) Pal.blue else Pal.line, RoundedCornerShape(3.dp)).padding(5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    Modifier.size(13.dp).clip(CircleShape)
+                        .background(if (h.on) Pal.blue else Pal.btn)
+                        .border(1.dp, Pal.line, CircleShape)
+                        .clickable { h.on = !h.on; ui.hxPushAll(t) }
+                )
+                Box(
+                    Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).clickable { collapsed = true },
+                    contentAlignment = Alignment.Center
+                ) { Text("▼", color = Pal.dim, fontSize = 8.sp) }
+                Text("MIDI · Note FX", color = if (h.on) Pal.text else Pal.dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                if (h.chord.isNotEmpty()) Text(h.chord, color = Pal.blue, fontSize = 10.sp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Btn(if (h.on) "ON" else "OFF", h.on, Modifier.width(38.dp).height(24.dp), Pal.blue) { h.on = !h.on; ui.hxPushAll(t) }
                 Text("NOTE FX", color = Pal.blue, fontSize = 10.sp, modifier = Modifier.weight(1f))

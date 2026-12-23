@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
@@ -144,13 +145,113 @@ private fun KnobRows(n: Int, cols: Int, knob: @Composable (Int) -> Unit) {
 fun DeviceCardPublic(title: String, accent: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = DeviceCard(title, accent, modifier, content = content)
 
 @Composable
-private fun DeviceCard(title: String, accent: Color, modifier: Modifier = Modifier, power: Boolean? = null, onPower: () -> Unit = {}, header: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+private fun MidiChainConnector(active: Boolean) {
+    Column(
+        Modifier.width(12.dp).fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        val dotCol = if (active) Color(0xFF4FC3FF) else Pal.dim.copy(alpha = 0.45f)
+        Box(Modifier.size(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotCol))
+        Spacer(Modifier.height(5.dp))
+        Box(Modifier.size(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotCol))
+        Spacer(Modifier.height(4.dp))
+        Text("›", color = Pal.dim, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun AudioChainConnector(level: Float) {
+    val lv = level.coerceIn(0f, 1f)
+    Column(
+        Modifier.width(12.dp).fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+            for (ch in 0..1) {
+                Box(
+                    Modifier.width(2.5.dp).height(34.dp).clip(RoundedCornerShape(1.dp))
+                        .background(Color(0xFF14171C)).border(0.5.dp, Pal.line, RoundedCornerShape(1.dp)),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    if (lv > 0.01f) {
+                        val barCol = if (lv > 0.88f) Pal.red else if (lv > 0.65f) Pal.yellow else Pal.green
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(lv).background(barCol))
+                    }
+                }
+            }
+        }
+        Text("›", color = Pal.dim, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun DeviceCard(
+    title: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    power: Boolean? = null,
+    onPower: () -> Unit = {},
+    collapsible: Boolean = true,
+    collapsed: Boolean = false,
+    onToggleCollapse: (() -> Unit)? = null,
+    header: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var localCollapsed by remember(title) { mutableStateOf(false) }
+    val isCol = if (onToggleCollapse != null) collapsed else localCollapsed
+    val toggleCol = onToggleCollapse ?: { localCollapsed = !localCollapsed }
+
+    if (collapsible && isCol) {
+        Column(
+            Modifier.width(34.dp).fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp))
+                .border(1.dp, if (power == false) Pal.line else accent.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                .padding(vertical = 5.dp, horizontal = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (power != null) {
+                Box(
+                    Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (power) Pal.orange else Pal.btn)
+                        .border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape)
+                        .pointerHoverIcon(Cursors.hand).clickable(onClick = onPower)
+                )
+            } else {
+                Box(Modifier.width(14.dp).height(3.dp).background(accent))
+            }
+            Box(
+                Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)).background(Pal.panel2)
+                    .clickable(onClick = toggleCol),
+                contentAlignment = Alignment.Center
+            ) { Text("▶", color = Pal.text, fontSize = 8.sp) }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    title.ifEmpty { "FX" },
+                    color = if (power == false) Pal.dim else Pal.text,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.graphicsLayer { rotationZ = -90f }.width(110.dp)
+                )
+            }
+        }
+        return
+    }
+
     Column(modifier.fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // заголовок в стиле Live: кружок-активатор слева, название, затем элементы шапки
-        Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        // заголовок в стиле Ableton: кружок-активатор слева, сворачивание ▼, название, затем элементы шапки
+        Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (power != null) Box(Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (power) Pal.orange else Pal.btn).border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape).pointerHoverIcon(Cursors.hand).clickable(onClick = onPower))
             else Box(Modifier.width(3.dp).height(14.dp).background(accent))
-            if (title.isNotEmpty()) if (title.isNotEmpty()) Text(title, color = if (power == false) Pal.dim else Pal.text, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            if (collapsible) {
+                Box(
+                    Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).clickable(onClick = toggleCol),
+                    contentAlignment = Alignment.Center
+                ) { Text("▼", color = Pal.dim, fontSize = 8.sp) }
+            }
+            if (title.isNotEmpty()) Text(title, color = if (power == false) Pal.dim else Pal.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             header()
         }
         content()
@@ -1147,10 +1248,15 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
     val firstFreeFx = (0 until 32).firstOrNull { c[fxTypeIdx(it)].toInt() < 0 }
     val rackScroll = rememberScrollState()
     val rackScope = rememberCoroutineScope()
+    val fxMeters = remember(t.id) { FloatArray(32) }
+    ui.tick
+    Native.fxMeters(t.id, fxMeters)
+    val trkLv = max(t.meterL, t.meterR).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ModStrip(ui, t)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("DEVICE RACK", color = Pal.orange, fontSize = 10.sp)
+            Text(if (t.isInst) "MIDI & AUDIO RACK" else "AUDIO EFFECT RACK", color = Pal.orange, fontSize = 10.sp)
+            Text("${activeFx.size} FX", color = Pal.dim, fontSize = 9.sp)
             if (rackScroll.maxValue > 0) {
                 BoxWithConstraints(
                     Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp))
@@ -1192,16 +1298,23 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
                 if (t.instType < 0) {
                     DropDeviceZone("Drop Instrument Here", L("Выберите синтезатор или сэмплер для этой MIDI-дорожки.", "Pick a synthesizer or sampler for this MIDI track."), Pal.orange, listOf(L("+ Выбрать инструмент…", "+ Select Instrument…")) + Names.inst, { ui.setInstType(t, it) })
                 } else {
-                    if (t.instType != 4) { HarmonyEngineCard(ui, t); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+                    if (t.instType != 4) {
+                        val h = ui.hs(t)
+                        HarmonyEngineCard(ui, t)
+                        MidiChainConnector(active = h.on && h.chord.isNotEmpty())
+                    }
                     InstCard(ui, t)
                     if (t.instType == 8) { Text("+", color = Pal.dim, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically)); PureSubExtCard(ui, t, null) }
                 }
-                Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                AudioChainConnector(level = trkLv)
             }
-            for (slot in activeFx) { FxCard(ui, t, slot); Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
+            for (slot in activeFx) {
+                FxCard(ui, t, slot)
+                AudioChainConnector(level = fxMeters.getOrElse(slot) { trkLv })
+            }
             if (firstFreeFx != null) {
                 DropDeviceZone("Drop Audio Effects Here", L("Добавить аудиоэффект в цепочку обработки (слот ${firstFreeFx + 1} из 32).", "Add an audio effect to the track chain (slot ${firstFreeFx + 1} of 32)."), Pal.yellow, listOf(L("+ Добавить эффект…", "+ Add Audio Effect…")) + Names.fx, { ui.setFxType(t, firstFreeFx, it) })
-                Text("→", color = Pal.dim, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                AudioChainConnector(level = trkLv)
             }
             TrackCard(ui, t)
         }
