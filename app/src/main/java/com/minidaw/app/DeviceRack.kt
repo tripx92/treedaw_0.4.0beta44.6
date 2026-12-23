@@ -131,7 +131,7 @@ fun Knob(label: String, value: Float, text: String, color: Color, onChange: (Flo
         Box(Modifier.padding(top = 1.dp).background(if (Pal.live) Pal.field else Color(0xFF0E1014), RoundedCornerShape(2.dp)).border(1.dp, if (Pal.live) Pal.line else Color(0xFF2B2F38), RoundedCornerShape(2.dp)).clickable { open = true }.padding(horizontal = 4.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
             Text(text, fontSize = 9.sp, color = if (Pal.live) Pal.text else Color(0xFFE6E6E6), maxLines = 1)
         }
-        Text(label, fontSize = 8.sp, color = Pal.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 9.sp, color = if (Pal.live) Color(0xFF1C1C1C) else Pal.text.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -43,7 +43,7 @@ private fun Strip(ui: UiState, t: TrackUi, number: Int) {
         if (t.isInst && !t.isGroup) {
             Chooser(listOf("— Inst —") + Names.inst, t.instType + 1, { ui.setInstType(t, it - 1) }, Modifier.fillMaxWidth().height(20.dp), if (t.instType >= 0) Pal.orange else Pal.btn)
         }
-        // 4 слота инсертов FX 1..4 прямо в микшере (как в Bitwig / Logic)
+        // 4 слота инсертов FX 1..4 прямо в микшере (как в других DAW)
         val activeSlots = (0 until 32).filter { c[fxTypeIdx(it)].toInt() >= 0 }
         val nextFree = (0 until 32).firstOrNull { c[fxTypeIdx(it)].toInt() < 0 }
         val shownSlots = if (nextFree != null) activeSlots + nextFree else activeSlots

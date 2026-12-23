@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
-// Pro-Q Studio (FX type 26). Раскладка параметров и телеметрии повторяет FxProEq из ProEq.h.
+// Studio EQ (FX type 26). Раскладка параметров и телеметрии повторяет FxProEq из ProEq.h.
 internal const val PRO_EQ_TYPE = 27
 internal object Pq {
     const val BANDS = 16; const val PER = 10; const val BASE = 16; const val STATE_N = BASE + BANDS * PER
@@ -332,7 +332,12 @@ private fun Piano(m: PqModel, cursorHz: Float?) {
             drawRect(if (n == hi) Color(0xFFFFB020) else if (black) Color(0xFF3A3F47) else Color(0xFFC9CED6), Offset(x0, 0f), Size(max(1f, x1 - x0 - 1f), if (black) h * 0.65f else h))
             if (n % 12 == 0) label(tm, "C${n / 12 - 1}", x0 + 1f, h - 11.dp.toPx(), Color.Black)
         }
-        if (hz != null) label(tm, "${noteText(hz)}  ${hzText(hz)}", w - 92.dp.toPx(), 3.dp.toPx(), Color(0xFFFF7A00))
+        if (hz != null) {
+            val tag = "${noteText(hz)}  ${hzText(hz)}"
+            val boxW = 114.dp.toPx()
+            drawRect(Color(0xE611141A), Offset(w - boxW - 2.dp.toPx(), 1.dp.toPx()), Size(boxW, h - 2.dp.toPx()))
+            drawText(tm, tag, Offset(w - boxW + 4.dp.toPx(), 2.dp.toPx()), TextStyle(fontSize = 10.sp, color = Color(0xFFFFAD33)), softWrap = false, maxLines = 1)
+        }
     }
 }
 
