@@ -624,12 +624,14 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     val startV = c[25 + 0].coerceIn(0f, 1f)
     val loopOn = c[25 + 1] > 0.5f
     val endV = c[25 + 12].coerceIn(0.01f, 1f)
+    val revOn = c[25 + 14] > 0.5f
     val ext = remember(t.id) { FloatArray(640) }
     ui.tick
     Native.instExt(t.id, ext)
     val hasWave = ext[0] > 0.5f
     val playPos = ext[1]
     val sliceCount = ext[2].toInt().coerceIn(0, 64)
+    val playingSlice = ext[196].toInt()
     val rootMidi = ext[3].toInt().let { if (it in 24..84) it else 60 }
     val rootList = remember { (24..84).map { "${arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")[it % 12]}${it / 12 - 1}" } }
     var activeSlice by remember(t.id) { mutableIntStateOf(-1) }
@@ -640,20 +642,48 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
         hasWave -> L("Загруженный сэмпл", "Loaded Sample")
         else -> L("Нет сэмпла — нажмите Браузер", "No sample — click Browser")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             listOf("Classic", "1-Shot", "Slice").forEachIndexed { idx, label ->
-                Btn(label, mode == idx, Modifier.width(54.dp).height(22.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
+                Btn(label, mode == idx, Modifier.width(52.dp).height(22.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
             }
             Spacer(Modifier.weight(1f))
             Text("Root", fontSize = 9.sp, color = Pal.dim)
-            Chooser(rootList, (rootMidi - 24).coerceIn(0, 60), { idx -> ui.setExt(t, 3, (24 + idx).toFloat()) }, Modifier.width(52.dp))
-            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(62.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
+            Chooser(rootList, (rootMidi - 24).coerceIn(0, 60), { idx -> ui.setExt(t, 3, (24 + idx).toFloat()) }, Modifier.width(50.dp))
+            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(60.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Btn("REV", revOn, Modifier.width(40.dp).height(20.dp), Pal.red) { ui.setInst(t, 14, if (revOn) 0f else 1f) }
+            Btn("LOOP", loopOn, Modifier.width(44.dp).height(20.dp), Pal.blue) { ui.setInst(t, 1, if (loopOn) 0f else 1f) }
+            Box(Modifier.width(1.dp).height(14.dp).background(Pal.line))
+            Text("Slice:", fontSize = 9.sp, color = Pal.dim)
+            listOf(4 to "÷4", 8 to "÷8", 16 to "÷16", -1 to "Trans").forEach { (divVal, lbl) ->
+                val isCur = (divVal > 0 && mode == 2 && sliceCount == divVal)
+                Btn(lbl, isCur, Modifier.width(if (divVal < 0) 44.dp else 32.dp).height(20.dp), Color(0xFF38E8FF)) {
+                    ui.setExt(t, 70, divVal.toFloat())
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (mode == 2 && playingSlice in 0 until sliceCount) {
+                Text("S${playingSlice + 1}", fontSize = 9.sp, color = Color(0xFF38E8FF))
+            }
         }
         Box(
             Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(3.dp))
                 .background(if (Pal.live) Color(0xFF23262C) else Color(0xFF0A0D12))
                 .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
+                .pointerInput(t.id, mode, sliceCount) {
+                    detectTapGestures { o ->
+                        if (mode == 2 && sliceCount > 0) {
+                            val nx = (o.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            var hit = 0
+                            for (si in 0 until sliceCount) {
+                                if (nx >= ext[4 + si]) hit = si
+                            }
+                            Native.cmd(Native.OP_NOTE_ON, t.id, 36 + hit, 0, 0.9f, 0f)
+                        }
+                    }
+                }
                 .pointerInput(t.id, mode, sliceCount) {
                     var dragTarget = 0
                     detectDragGestures(
@@ -732,12 +762,19 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
                 }
 
                 if (mode == 2 && sliceCount > 0) {
+                    if (playingSlice in 0 until sliceCount) {
+                        val sx0 = ext[4 + playingSlice].coerceIn(0f, 1f) * w
+                        val sx1 = (if (playingSlice + 1 < sliceCount) ext[4 + playingSlice + 1] else 1f).coerceIn(0f, 1f) * w
+                        if (sx1 > sx0) {
+                            drawRect(Color(0xFF38E8FF).copy(alpha = 0.22f), Offset(sx0, topH), Size(sx1 - sx0, h - topH))
+                        }
+                    }
                     for (si in 0 until sliceCount) {
                         val sp = ext[4 + si]
                         if (sp in 0f..1f) {
                             val sx = sp * w
-                            val isSel = si == activeSlice
-                            val sCol = if (isSel) Pal.orange else Color(0xFF38E8FF).copy(alpha = 0.85f)
+                            val isSel = si == activeSlice || si == playingSlice
+                            val sCol = if (si == activeSlice) Pal.orange else Color(0xFF38E8FF).copy(alpha = if (isSel) 1f else 0.82f)
                             drawLine(sCol, Offset(sx, topH), Offset(sx, h), if (isSel) 2.2f else 1.3f)
                             drawRect(sCol, Offset(sx - 3.dp.toPx(), topH), Size(6.dp.toPx(), 6.dp.toPx()))
                         }
