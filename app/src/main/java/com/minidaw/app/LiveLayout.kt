@@ -135,7 +135,6 @@ fun DetailStrip(ui: UiState) {
         Row(Modifier.fillMaxWidth().height(34.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Btn("?", Help.infoOpen, Modifier.width(28.dp).fillMaxHeight(), Pal.orange) {
                 Help.infoOpen = !Help.infoOpen
-                if (Help.infoOpen && !ui.inspectorOpen) ui.inspectorOpen = true
             }
             val c = if (t != null && ui.selScene in 0 until Native.MAX_SCENES) t.clips[ui.selScene] else null
             val txt = when {
