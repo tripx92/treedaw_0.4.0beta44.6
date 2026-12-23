@@ -1402,7 +1402,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
     val fxMeters = remember(t.id) { FloatArray(32) }
     ui.tick
     Native.fxMeters(t.id, fxMeters)
-    val trkLv = t.meter.coerceIn(0f, 1f)
+    val trkLv = t.peak.coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ModStrip(ui, t)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
