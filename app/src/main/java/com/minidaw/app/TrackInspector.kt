@@ -190,15 +190,64 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
             }
         }
 
-        // 3. Компактный блок Info View внизу инспектора
-        Column(
-            Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
-                .border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp)
+        // 3. Единый сворачиваемый Info View внизу инспектора (управляется кнопкой ?)
+        InfoViewBox(Modifier.fillMaxWidth())
+    }
+}
+
+/** Единый блок Info View в левом нижнем углу (синхронизирован с Help.infoOpen и кнопкой ?). */
+@Composable
+fun InfoViewBox(modifier: Modifier = Modifier) {
+    if (!Help.infoOpen) {
+        Row(
+            modifier.height(22.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
+                .border(0.5.dp, Pal.line, RoundedCornerShape(3.dp))
+                .clickable { Help.infoOpen = true }
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text((Help.hoverTitle ?: "").ifEmpty { "Info View" }, color = Pal.text, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Info View", color = Pal.dim, fontSize = 9.sp, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Pal.btn),
+                contentAlignment = Alignment.Center
+            ) { Text("?", color = Pal.orange, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        }
+        return
+    }
+    Column(
+        modifier.height(86.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
+            .border(0.5.dp, Pal.orange.copy(alpha = 0.55f), RoundedCornerShape(3.dp)).padding(5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val active = !Help.hoverTitle.isNullOrEmpty()
             Text(
-                (Help.hoverDesc ?: "").ifEmpty { L("Наведите курсор на элемент управления для подсказки.", "Hover over any control to see its description.") },
-                color = Pal.dim, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 4, overflow = TextOverflow.Ellipsis
+                (Help.hoverTitle ?: "").ifEmpty { "Info View" },
+                color = if (active) Pal.orange else Pal.text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Pal.orange)
+                    .clickable { Help.infoOpen = false },
+                contentAlignment = Alignment.Center
+            ) { Text("?", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        }
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Pal.line))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Text(
+                (Help.hoverDesc ?: "").ifEmpty {
+                    L(
+                        "Наведите курсор или коснитесь любого регулятора/кнопки, чтобы увидеть подробную подсказку.",
+                        "Hover or touch any knob, slider or button to see its description here."
+                    )
+                },
+                color = Pal.text.copy(alpha = 0.85f),
+                fontSize = 9.sp,
+                lineHeight = 11.sp
             )
         }
     }
