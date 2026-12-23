@@ -194,52 +194,157 @@ struct FxMulti : Effect {
 };
 
 
-// 26 ST4B: резонансно-фазовый и транзиент-стабилизатор (Freq, Spread, Reso, Punch, Stabilize, Mix)
-struct FxSt4b : Effect {
-    float apL[8]{}, apR[8]{};
-    float envFast = 0.f, envSlow = 0.f, rmsEnv = 0.05f;
-    FxSt4b() { p[0] = 0.35f; p[1] = 0.6f; p[2] = 0.55f; p[3] = 0.5f; p[4] = 0.5f; p[5] = 1.f; }
-    void reset() override {
-        for (int k = 0; k < 8; k++) { apL[k] = 0.f; apR[k] = 0.f; }
-        envFast = 0.f; envSlow = 0.f; rmsEnv = 0.05f;
+// 26 S4BR: 4-полосный динамический резонанс-стабилизатор и софт-клиппер (High, Mid, Low-Mid, Low)
+struct FxS4br : Effect {
+    // ext[0..19]: 4 полосы (0=Low,1=Low-Mid,2=Mid,3=High) x (0=Amount, 1=Adaptive, 2=S-Clip, 3=Mute, 4=Solo)
+    // ext[20..22]: XOver 1..3, ext[23]: Slope (0=24dB, 1=12dB, 2=6dB), ext[24]: Delta, ext[25]: Mix, ext[26]: Out
+    float ext[32]{};
+    float lpL[3][4]{}, lpR[3][4]{};     // 3 кроссовера x 4 каскада (6/12/24 dB)
+    float apL[4][2]{}, apR[4][2]{};     // 2-каскадные фазово-резонансные детекторы на каждую полосу
+    float envFast[4]{}, envSlow[4]{}, grDisp[4]{};
+
+    FxS4br() {
+        for (int b = 0; b < 4; b++) {
+            ext[b * 5 + 0] = 0.25f; // Amount (~4.5 dB)
+            ext[b * 5 + 1] = 0.45f; // Adaptive (45%)
+            ext[b * 5 + 2] = 0.20f; // S-Clip (~2.4 dB)
+            ext[b * 5 + 3] = 0.f;   // Mute
+            ext[b * 5 + 4] = 0.f;   // Solo
+        }
+        // Кроссоверы по умолчанию: ~125 Hz, ~650 Hz, ~3500 Hz
+        ext[20] = std::log(125.f / 40.f) / std::log(320.f / 40.f);
+        ext[21] = std::log(650.f / 250.f) / std::log(1600.f / 250.f);
+        ext[22] = std::log(3500.f / 1400.f) / std::log(9000.f / 1400.f);
+        ext[23] = 0.f;  // 24 dB/oct
+        ext[24] = 0.f;  // Delta off
+        ext[25] = 1.f;  // 100% wet
+        ext[26] = 0.5f; // 0.0 dB out
+        p[0] = 1.f;
     }
+
+    void reset() override {
+        for (int x = 0; x < 3; x++)
+            for (int k = 0; k < 4; k++) { lpL[x][k] = 0.f; lpR[x][k] = 0.f; }
+        for (int b = 0; b < 4; b++) {
+            apL[b][0] = apL[b][1] = 0.f;
+            apR[b][0] = apR[b][1] = 0.f;
+            envFast[b] = envSlow[b] = grDisp[b] = 0.f;
+        }
+    }
+
+    void setExt(int id, float val) override {
+        if (id >= 0 && id < 32) ext[id] = clampf(val, 0.f, 1.f);
+    }
+
+    void getExt(float* out, int maxN) const override {
+        int lim = std::min(maxN, 40);
+        for (int i = 0; i < lim; i++) out[i] = 0.f;
+        for (int i = 0; i < std::min(maxN, 32); i++) out[i] = ext[i];
+        if (maxN >= 36) {
+            for (int b = 0; b < 4; b++) out[32 + b] = grDisp[b];
+        }
+    }
+
     void process(float* l, float* r, int n, const FxCtx&) override {
-        float freq = expMap(v(0), 60.f, 4800.f);
-        float spread = v(1);
-        float reso = v(2) * 0.88f;
-        float punch = v(3);
-        float stab = v(4);
-        float mix = v(5);
-        float w0 = TWO_PI_F * freq / SR;
-        float c0 = (1.f - std::tan(w0 * 0.5f)) / (1.f + std::tan(w0 * 0.5f));
+        float f1 = expMap(ext[20], 40.f, 320.f);
+        float f2 = expMap(ext[21], 250.f, 1600.f);
+        float f3 = expMap(ext[22], 1400.f, 9000.f);
+        int slopeIdx = (int)(ext[23] * 2.5f);
+        int stages = slopeIdx == 0 ? 4 : (slopeIdx == 1 ? 2 : 1); // 24 / 12 / 6 dB
+        bool delta = ext[24] > 0.5f;
+        float mix = clampf(ext[25], 0.f, 1.f);
+        float outDb = (ext[26] - 0.5f) * 24.f;
+        float outGain = std::pow(10.f, outDb / 20.f);
+
+        float a1 = 1.f - std::exp(-TWO_PI_F * f1 / SR);
+        float a2 = 1.f - std::exp(-TWO_PI_F * f2 / SR);
+        float a3 = 1.f - std::exp(-TWO_PI_F * f3 / SR);
+
+        bool anySolo = false;
+        for (int b = 0; b < 4; b++) if (ext[b * 5 + 4] > 0.5f) anySolo = true;
+
+        float bandCenters[4] = { f1 * 0.65f, std::sqrt(f1 * f2), std::sqrt(f2 * f3), std::min(16000.f, f3 * 1.6f) };
+        float apC[4];
+        for (int b = 0; b < 4; b++) {
+            float w = TWO_PI_F * bandCenters[b] / SR;
+            apC[b] = clampf((1.f - std::tan(w * 0.5f)) / (1.f + std::tan(w * 0.5f)), -0.95f, 0.95f);
+        }
+
+        float grAcc[4]{};
         float pk = 0.f;
+
         for (int i = 0; i < n; i++) {
             float dryL = l[i], dryR = r[i];
-            float mono = 0.5f * (std::fabs(dryL) + std::fabs(dryR));
-            envFast += (mono - envFast) * (mono > envFast ? 0.08f : 0.004f);
-            envSlow += (mono - envSlow) * 0.0007f;
-            float trans = std::max(0.f, envFast - envSlow);
-            float xl = dryL + reso * apL[7];
-            float xr = dryR + reso * apR[7];
-            for (int k = 0; k < 8; k++) {
-                float ck = clampf(c0 * (1.f - spread * 0.08f * k), -0.96f, 0.96f);
-                float yl = -ck * xl + apL[k];
-                apL[k] = xl + ck * yl + 1e-20f;
-                xl = yl;
-                float yr = -ck * xr + apR[k];
-                apR[k] = xr + ck * yr + 1e-20f;
-                xr = yr;
+
+            // Каскадное разделение на 4 полосы
+            float s1L = dryL, s1R = dryR;
+            for (int k = 0; k < stages; k++) { lpL[0][k] += a1 * (s1L - lpL[0][k]); s1L = lpL[0][k]; lpR[0][k] += a1 * (s1R - lpR[0][k]); s1R = lpR[0][k]; }
+            float rem1L = dryL - s1L, rem1R = dryR - s1R;
+
+            float s2L = rem1L, s2R = rem1R;
+            for (int k = 0; k < stages; k++) { lpL[1][k] += a2 * (s2L - lpL[1][k]); s2L = lpL[1][k]; lpR[1][k] += a2 * (s2R - lpR[1][k]); s2R = lpR[1][k]; }
+            float rem2L = rem1L - s2L, rem2R = rem1R - s2R;
+
+            float s3L = rem2L, s3R = rem2R;
+            for (int k = 0; k < stages; k++) { lpL[2][k] += a3 * (s3L - lpL[2][k]); s3L = lpL[2][k]; lpR[2][k] += a3 * (s3R - lpR[2][k]); s3R = lpR[2][k]; }
+
+            float bL[4] = { s1L, s2L, s3L, rem2L - s3L };
+            float bR[4] = { s1R, s2R, s3R, rem2R - s3R };
+
+            float wetL = 0.f, wetR = 0.f;
+            for (int b = 0; b < 4; b++) {
+                bool muted = ext[b * 5 + 3] > 0.5f;
+                bool solo = ext[b * 5 + 4] > 0.5f;
+                if (muted || (anySolo && !solo)) continue;
+
+                float amt = ext[b * 5 + 0];       // 0..1 -> до 18 dB подавления резонансов
+                float adapt = ext[b * 5 + 1];     // 0..1 -> адаптивное слежение за пиками/резонансами
+                float sclip = ext[b * 5 + 2];     // 0..1 -> до +12 dB мягкого насыщения/клиппинга
+
+                // Выделение узкополосной резонансной энергии через allpass-разность
+                float xl = bL[b], xr = bR[b];
+                for (int k = 0; k < 2; k++) {
+                    float yl = -apC[b] * xl + apL[b][k]; apL[b][k] = xl + apC[b] * yl + 1e-20f; xl = yl;
+                    float yr = -apC[b] * xr + apR[b][k]; apR[b][k] = xr + apC[b] * yr + 1e-20f; xr = yr;
+                }
+                float resEnergy = 0.5f * (std::fabs(bL[b] - xl) + std::fabs(bR[b] - xr));
+                float bandEnergy = 0.5f * (std::fabs(bL[b]) + std::fabs(bR[b]));
+
+                envFast[b] += (resEnergy - envFast[b]) * (resEnergy > envFast[b] ? 0.09f : 0.004f);
+                envSlow[b] += (bandEnergy - envSlow[b]) * 0.0008f;
+
+                float thresh = (0.04f + (1.f - adapt) * 0.22f) + adapt * envSlow[b] * 0.85f;
+                float excess = std::max(0.f, envFast[b] - thresh);
+                float redDb = clampf(excess * amt * 95.f, 0.f, 18.f * amt);
+                float gain = std::pow(10.f, -redDb / 20.f);
+                grAcc[b] = std::max(grAcc[b], redDb / 18.f);
+
+                float blOut = bL[b] * gain;
+                float brOut = bR[b] * gain;
+
+                if (sclip > 0.005f) {
+                    float drive = 1.f + sclip * 3.0f;
+                    blOut = std::tanh(blOut * drive) / std::tanh(drive);
+                    brOut = std::tanh(brOut * drive) / std::tanh(drive);
+                }
+
+                wetL += blOut;
+                wetR += brOut;
             }
-            float pGain = 1.f + punch * (1.5f + 6.f * trans);
-            rmsEnv += (mono * mono - rmsEnv) * 0.0015f;
-            float rms = std::sqrt(std::max(1e-6f, rmsEnv));
-            float stabGain = 1.f + stab * clampf((0.18f / rms) - 1.f, -0.5f, 1.8f);
-            float wetL = std::tanh(xl * pGain * stabGain * 0.85f) * 1.15f;
-            float wetR = std::tanh(xr * pGain * stabGain * 0.85f) * 1.15f;
-            l[i] = dryL + (wetL - dryL) * mix;
-            r[i] = dryR + (wetR - dryR) * mix;
-            pk = std::max(pk, std::max(std::fabs(l[i]), std::fabs(r[i])));
+
+            if (delta) {
+                wetL = (dryL - wetL) * 1.4f;
+                wetR = (dryR - wetR) * 1.4f;
+            }
+
+            float outL = (dryL + (wetL - dryL) * mix) * outGain;
+            float outR = (dryR + (wetR - dryR) * mix) * outGain;
+            l[i] = outL;
+            r[i] = outR;
+            pk = std::max(pk, std::max(std::fabs(outL), std::fabs(outR)));
         }
+
+        for (int b = 0; b < 4; b++) grDisp[b] = grAcc[b];
         meter = clampf(pk, 0.f, 1.f);
     }
 };
@@ -263,7 +368,7 @@ inline Effect* makeEffect(int type) {
         case 23: e = new FxEq8(); break;
         case 24: e = new FxLooplet(); break;
         case 25: e = new FxMbRack(); break;
-        case 26: e = new FxSt4b(); break;
+        case 26: e = new FxS4br(); break;
         case 27: e = new FxProEq(); break;
         default: return nullptr;
     }
