@@ -484,7 +484,7 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     val playPos = ext[1]
     val sliceCount = ext[2].toInt().coerceIn(0, 64)
     val rootMidi = ext[3].toInt().let { if (it in 24..84) it else 60 }
-    val rootList = remember { (24..84).map { "${NOTE_NAMES[it % 12]}${it / 12 - 1}" } }
+    val rootList = remember { (24..84).map { "${arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")[it % 12]}${it / 12 - 1}" } }
     var activeSlice by remember(t.id) { mutableIntStateOf(-1) }
 
     val smpName = when {
