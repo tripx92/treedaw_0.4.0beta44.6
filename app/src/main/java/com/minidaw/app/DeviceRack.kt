@@ -618,23 +618,30 @@ private fun GenomePanel(ui: UiState, t: TrackUi, bindCol: Color?) {
 }
 
 @Composable
-private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
-    val c = t.cfg
-    val mode = min(2, (c[25 + 11] * 3f).toInt())
-    val startV = c[25 + 0].coerceIn(0f, 1f)
-    val loopOn = c[25 + 1] > 0.5f
-    val endV = c[25 + 12].coerceIn(0.01f, 1f)
-    val revOn = c[25 + 14] > 0.5f
-    val ext = remember(t.id) { FloatArray(640) }
-    ui.tick
-    Native.instExt(t.id, ext)
+private fun SamplerWaveView(
+    ui: UiState,
+    t: TrackUi,
+    ext: FloatArray,
+    mode: Int,
+    startV: Float,
+    loopOn: Boolean,
+    endV: Float,
+    waveHeightDp: Int
+) {
     val hasWave = ext[0] > 0.5f
     val playPos = ext[1]
     val sliceCount = ext[2].toInt().coerceIn(0, 64)
     val playingSlice = ext[196].toInt()
-    val rootMidi = ext[3].toInt().let { if (it in 24..84) it else 60 }
-    val rootList = remember { (24..84).map { "${arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")[it % 12]}${it / 12 - 1}" } }
     var activeSlice by remember(t.id) { mutableIntStateOf(-1) }
+    var zoom by remember(t.id) { mutableFloatStateOf(1f) }
+    var viewStart by remember(t.id) { mutableFloatStateOf(0f) }
+
+    val viewSpan = (1f / zoom).coerceIn(0.05f, 1f)
+    val maxScroll = (1f - viewSpan).coerceAtLeast(0f)
+    if (viewStart > maxScroll) viewStart = maxScroll
+
+    fun normToScreen(nx: Float, w: Float): Float = ((nx - viewStart) / viewSpan) * w
+    fun screenToNorm(sx: Float, w: Float): Float = (viewStart + (sx / w.coerceAtLeast(1f)) * viewSpan).coerceIn(0f, 1f)
 
     val smpName = when {
         t.sampleSrc.isNotEmpty() -> android.net.Uri.decode(t.sampleSrc).substringAfterLast('/').substringAfterLast(':')
@@ -642,189 +649,174 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
         hasWave -> L("Загруженный сэмпл", "Loaded Sample")
         else -> L("Нет сэмпла — нажмите Браузер", "No sample — click Browser")
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("Classic", "1-Shot", "Slice").forEachIndexed { idx, label ->
-                Btn(label, mode == idx, Modifier.width(52.dp).height(22.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
-            }
-            Spacer(Modifier.weight(1f))
-            Text("Root", fontSize = 9.sp, color = Pal.dim)
-            Chooser(rootList, (rootMidi - 24).coerceIn(0, 60), { idx -> ui.setExt(t, 3, (24 + idx).toFloat()) }, Modifier.width(50.dp))
-            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(60.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Btn("REV", revOn, Modifier.width(40.dp).height(20.dp), Pal.red) { ui.setInst(t, 14, if (revOn) 0f else 1f) }
-            Btn("LOOP", loopOn, Modifier.width(44.dp).height(20.dp), Pal.blue) { ui.setInst(t, 1, if (loopOn) 0f else 1f) }
-            Box(Modifier.width(1.dp).height(14.dp).background(Pal.line))
-            Text("Slice:", fontSize = 9.sp, color = Pal.dim)
-            listOf(4 to "÷4", 8 to "÷8", 16 to "÷16", -1 to "Trans").forEach { (divVal, lbl) ->
-                val isCur = (divVal > 0 && mode == 2 && sliceCount == divVal)
-                Btn(lbl, isCur, Modifier.width(if (divVal < 0) 44.dp else 32.dp).height(20.dp), Color(0xFF38E8FF)) {
-                    ui.setExt(t, 70, divVal.toFloat())
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (mode == 2 && playingSlice in 0 until sliceCount) {
-                Text("S${playingSlice + 1}", fontSize = 9.sp, color = Color(0xFF38E8FF))
-            }
-        }
-        Box(
-            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(3.dp))
-                .background(if (Pal.live) Color(0xFF23262C) else Color(0xFF0A0D12))
-                .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
-                .pointerInput(t.id, mode, sliceCount) {
-                    detectTapGestures { o ->
-                        if (mode == 2 && sliceCount > 0) {
-                            val nx = (o.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            var hit = 0
-                            for (si in 0 until sliceCount) {
-                                if (nx >= ext[4 + si]) hit = si
-                            }
-                            Native.cmd(Native.OP_NOTE_ON, t.id, 36 + hit, 0, 0.9f, 0f)
+
+    Box(
+        Modifier.fillMaxWidth().height(waveHeightDp.dp).clip(RoundedCornerShape(3.dp))
+            .background(if (Pal.live) Color(0xFF1F2228) else Color(0xFF0A0D12))
+            .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
+            .pointerInput(t.id, mode, sliceCount, zoom, viewStart) {
+                detectTapGestures { o ->
+                    if (mode == 2 && sliceCount > 0) {
+                        val nx = screenToNorm(o.x, size.width.toFloat())
+                        var hit = 0
+                        for (si in 0 until sliceCount) {
+                            if (nx >= ext[4 + si]) hit = si
                         }
+                        Native.cmd(Native.OP_NOTE_ON, t.id, 36 + hit, 0, 0.9f, 0f)
                     }
                 }
-                .pointerInput(t.id, mode, sliceCount) {
-                    var dragTarget = 0
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val w = size.width.toFloat().coerceAtLeast(1f)
-                            val nx = (o.x / w).coerceIn(0f, 1f)
-                            var pickedSlice = -1
-                            if (mode == 2 && sliceCount > 0) {
-                                var bestDist = 16.dp.toPx()
-                                for (si in 0 until sliceCount) {
-                                    val sp = ext[4 + si]
-                                    if (sp in 0f..1f) {
-                                        val d = abs(o.x - sp * w)
-                                        if (d < bestDist) { bestDist = d; pickedSlice = si }
-                                    }
+            }
+            .pointerInput(t.id, mode, sliceCount, zoom, viewStart) {
+                var dragTarget = 0
+                var lastX = 0f
+                detectDragGestures(
+                    onDragStart = { o ->
+                        lastX = o.x
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val topStrip = 18.dp.toPx()
+                        if (o.y <= topStrip && zoom > 1.01f) {
+                            dragTarget = 2
+                            activeSlice = -1
+                            return@detectDragGestures
+                        }
+                        var pickedSlice = -1
+                        if (mode == 2 && sliceCount > 0) {
+                            var bestDist = 16.dp.toPx()
+                            for (si in 0 until sliceCount) {
+                                val sp = ext[4 + si]
+                                if (sp in 0f..1f) {
+                                    val sx = normToScreen(sp, w)
+                                    val d = abs(o.x - sx)
+                                    if (d < bestDist) { bestDist = d; pickedSlice = si }
                                 }
                             }
-                            if (pickedSlice >= 0) {
-                                dragTarget = 10 + pickedSlice
-                                activeSlice = pickedSlice
-                            } else {
-                                activeSlice = -1
-                                dragTarget = if (abs(nx - startV) <= abs(nx - endV)) 0 else 1
-                            }
-                        },
-                        onDragEnd = { activeSlice = -1 },
-                        onDragCancel = { activeSlice = -1 }
-                    ) { ch, _ ->
-                        ch.consume()
-                        val x = (ch.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        when {
-                            dragTarget >= 10 -> {
-                                val si = dragTarget - 10
-                                val lo = if (si > 0) ext[4 + si - 1] + 0.005f else 0f
-                                val hi = if (si + 1 < sliceCount) ext[4 + si + 1] - 0.005f else 0.995f
-                                ui.setExt(t, 4 + si, x.coerceIn(lo, max(lo, hi)))
-                            }
-                            dragTarget == 0 -> ui.setInst(t, 0, min(x, endV - 0.02f))
-                            else -> ui.setInst(t, 12, max(x, startV + 0.02f))
                         }
-                    }
-                }
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width; val h = size.height
-                val topH = 16.dp.toPx()
-                val waveTop = topH + 2f
-                val waveH = max(8f, h - waveTop - 2f)
-                val midY = waveTop + waveH * 0.5f
-                val x0 = startV * w
-                val x1 = max(x0 + 4f, endV * w)
-
-                drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, midY), Offset(w, midY), 1f)
-
-                if (hasWave) {
-                    for (k in 0 until 128) {
-                        val bx = w * (k + 0.5f) / 128f
-                        val inRegion = bx in x0..x1
-                        val amp = ext[68 + k].coerceIn(0.02f, 1f)
-                        val halfBar = amp * (waveH * 0.46f)
-                        val barCol = if (inRegion) Pal.orange else Pal.orange.copy(alpha = 0.25f)
-                        drawLine(barCol, Offset(bx, midY - halfBar), Offset(bx, midY + halfBar), max(1.5f, w / 150f))
-                    }
-                } else {
-                    for (k in 0 until 64) {
-                        val bx = w * (k + 0.5f) / 64f
-                        val amp = (0.14f + 0.22f * abs(sin(k * 0.35f))).coerceIn(0.05f, 0.4f)
-                        drawLine(Pal.dim.copy(alpha = 0.28f), Offset(bx, midY - amp * waveH * 0.4f), Offset(bx, midY + amp * waveH * 0.4f), 1.5f)
-                    }
-                }
-
-                if (x0 > 0f) drawRect(Color.Black.copy(alpha = 0.48f), Offset(0f, topH), Size(x0, h - topH))
-                if (x1 < w) drawRect(Color.Black.copy(alpha = 0.48f), Offset(x1, topH), Size(max(0f, w - x1), h - topH))
-                if (mode == 0 && loopOn) {
-                    drawRect(Pal.blue.copy(alpha = 0.12f), Offset(x0, topH), Size(max(0f, x1 - x0), h - topH))
-                }
-
-                if (mode == 2 && sliceCount > 0) {
-                    if (playingSlice in 0 until sliceCount) {
-                        val sx0 = ext[4 + playingSlice].coerceIn(0f, 1f) * w
-                        val sx1 = (if (playingSlice + 1 < sliceCount) ext[4 + playingSlice + 1] else 1f).coerceIn(0f, 1f) * w
-                        if (sx1 > sx0) {
-                            drawRect(Color(0xFF38E8FF).copy(alpha = 0.22f), Offset(sx0, topH), Size(sx1 - sx0, h - topH))
+                        if (pickedSlice >= 0) {
+                            dragTarget = 10 + pickedSlice
+                            activeSlice = pickedSlice
+                        } else {
+                            activeSlice = -1
+                            val dStart = abs(o.x - normToScreen(startV, w))
+                            val dEnd = abs(o.x - normToScreen(endV, w))
+                            dragTarget = if (dStart <= dEnd) 0 else 1
                         }
+                    },
+                    onDragEnd = { activeSlice = -1 },
+                    onDragCancel = { activeSlice = -1 }
+                ) { ch, _ ->
+                    ch.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    if (dragTarget == 2) {
+                        val dx = ch.position.x - lastX
+                        lastX = ch.position.x
+                        viewStart = (viewStart - (dx / w) * viewSpan).coerceIn(0f, maxScroll)
+                        return@detectDragGestures
                     }
-                    for (si in 0 until sliceCount) {
-                        val sp = ext[4 + si]
-                        if (sp in 0f..1f) {
-                            val sx = sp * w
+                    val x = screenToNorm(ch.position.x, w)
+                    when {
+                        dragTarget >= 10 -> {
+                            val si = dragTarget - 10
+                            val lo = if (si > 0) ext[4 + si - 1] + 0.004f else 0f
+                            val hi = if (si + 1 < sliceCount) ext[4 + si + 1] - 0.004f else 0.996f
+                            ui.setExt(t, 4 + si, x.coerceIn(lo, max(lo, hi)))
+                        }
+                        dragTarget == 0 -> ui.setInst(t, 0, min(x, endV - 0.01f))
+                        else -> ui.setInst(t, 12, max(x, startV + 0.01f))
+                    }
+                }
+            }
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            val topH = 18.dp.toPx()
+            val waveTop = topH + 2f
+            val waveH = max(8f, h - waveTop - 2f)
+            val midY = waveTop + waveH * 0.5f
+            val x0 = normToScreen(startV, w)
+            val x1 = normToScreen(endV, w)
+
+            drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, midY), Offset(w, midY), 1f)
+
+            if (hasWave) {
+                for (k in 0 until 128) {
+                    val normK = (k + 0.5f) / 128f
+                    if (normK < viewStart - 0.02f || normK > viewStart + viewSpan + 0.02f) continue
+                    val bx = normToScreen(normK, w)
+                    val inRegion = normK in startV..endV
+                    val amp = ext[68 + k].coerceIn(0.02f, 1f)
+                    val halfBar = amp * (waveH * 0.46f)
+                    val barCol = if (inRegion) Pal.orange else Pal.orange.copy(alpha = 0.24f)
+                    val barW = max(1.6f, (w / (128f * viewSpan)) * 0.72f)
+                    drawLine(barCol, Offset(bx, midY - halfBar), Offset(bx, midY + halfBar), barW)
+                }
+            } else {
+                for (k in 0 until 64) {
+                    val bx = w * (k + 0.5f) / 64f
+                    val amp = (0.14f + 0.22f * abs(sin(k * 0.35f))).coerceIn(0.05f, 0.4f)
+                    drawLine(Pal.dim.copy(alpha = 0.28f), Offset(bx, midY - amp * waveH * 0.4f), Offset(bx, midY + amp * waveH * 0.4f), 1.5f)
+                }
+            }
+
+            if (x0 > 0f) drawRect(Color.Black.copy(alpha = 0.48f), Offset(0f, topH), Size(min(w, x0), h - topH))
+            if (x1 < w) drawRect(Color.Black.copy(alpha = 0.48f), Offset(max(0f, x1), topH), Size(max(0f, w - max(0f, x1)), h - topH))
+            if (mode == 0 && loopOn && x1 > x0) {
+                drawRect(Pal.blue.copy(alpha = 0.12f), Offset(max(0f, x0), topH), Size(min(w, x1) - max(0f, x0), h - topH))
+            }
+
+            if (mode == 2 && sliceCount > 0) {
+                if (playingSlice in 0 until sliceCount) {
+                    val sx0 = normToScreen(ext[4 + playingSlice].coerceIn(0f, 1f), w)
+                    val sx1 = normToScreen((if (playingSlice + 1 < sliceCount) ext[4 + playingSlice + 1] else 1f).coerceIn(0f, 1f), w)
+                    if (sx1 > sx0) {
+                        drawRect(Color(0xFF38E8FF).copy(alpha = 0.22f), Offset(max(0f, sx0), topH), Size(min(w, sx1) - max(0f, sx0), h - topH))
+                    }
+                }
+                for (si in 0 until sliceCount) {
+                    val sp = ext[4 + si]
+                    if (sp in 0f..1f) {
+                        val sx = normToScreen(sp, w)
+                        if (sx in -8f..(w + 8f)) {
                             val isSel = si == activeSlice || si == playingSlice
-                            val sCol = if (si == activeSlice) Pal.orange else Color(0xFF38E8FF).copy(alpha = if (isSel) 1f else 0.82f)
+                            val sCol = if (si == activeSlice) Pal.orange else Color(0xFF38E8FF).copy(alpha = if (isSel) 1f else 0.85f)
                             drawLine(sCol, Offset(sx, topH), Offset(sx, h), if (isSel) 2.2f else 1.3f)
                             drawRect(sCol, Offset(sx - 3.dp.toPx(), topH), Size(6.dp.toPx(), 6.dp.toPx()))
                         }
                     }
                 }
+            }
 
-                val fw = 12.dp.toPx(); val fh = 11.dp.toPx()
+            val fw = 12.dp.toPx(); val fh = 11.dp.toPx()
+            if (x0 in -12f..(w + 12f)) {
                 drawLine(Pal.green, Offset(x0, topH), Offset(x0, h), 2f)
                 drawRect(Pal.green, Offset(x0, topH), Size(fw, fh))
+            }
+            if (x1 in -12f..(w + 12f)) {
                 drawLine(Pal.red, Offset(x1, topH), Offset(x1, h), 2f)
                 drawRect(Pal.red, Offset(x1 - fw, topH), Size(fw, fh))
+            }
 
-                if (playPos in 0f..1f) {
-                    val px = playPos * w
-                    drawLine(Color.White, Offset(px, topH), Offset(px, h), 1.8f)
-                }
-            }
-            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(smpName, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                val infoTag = if (mode == 2 && sliceCount > 0) "Slices:$sliceCount  " else if (mode == 0 && loopOn) "LOOP  " else ""
-                Text("${infoTag}S:${(startV * 100).roundToInt()}%  E:${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 9.sp)
+            if (playPos in 0f..1f) {
+                val px = normToScreen(playPos, w)
+                if (px in 0f..w) drawLine(Color.White, Offset(px, topH), Offset(px, h), 1.8f)
             }
         }
-        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Sample & Filter", fontSize = 9.sp, color = Pal.dim)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (i in listOf(0, 12, 1, 2, 3, 4)) {
-                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
-                    val lbl = if (i == 12) "End" else Names.instParams[5][i]
-                    Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 2) 0.5f else if (i == 12 || i == 3) 1f else 0f,
-                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
-                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
-                }
-            }
-        }
-        Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Envelope & Output", fontSize = 9.sp, color = Pal.dim)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (i in listOf(5, 6, 7, 8, 9, 13, 10)) {
-                    val v = c[25 + i]; val set = { x: Float -> ui.setInst(t, i, x) }
-                    val lbl = if (i == 13) "Gate" else Names.instParams[5][i]
-                    Knob(lbl, v, samplerText(i, v), Pal.orange, set, default = if (i == 10) 0.85f else if (i == 8) 1f else null,
-                        mods = ui.modsOn(t, 7, 0, i), bindColor = bindCol, bindDepth = if (ui.modBind >= 0) ui.routeDepth(t, ui.modBind, 7, 0, i) else 0f,
-                        onBind = { d -> ui.bindRoute(t, ui.modBind, 7, 0, i, d) }, knob = 38.dp)
-                }
-            }
+
+        Row(
+            Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.68f)).padding(horizontal = 5.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(smpName, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            val infoTag = if (mode == 2 && sliceCount > 0) "S:$sliceCount  " else if (mode == 0 && loopOn) "LOOP  " else ""
+            Text("${infoTag}${(startV * 100).roundToInt()}–${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 8.sp)
+            Btn("-", false, Modifier.width(20.dp).height(16.dp), Pal.dim) { zoom = max(1f, zoom * 0.5f) }
+            Btn(if (zoom > 1.01f) "${zoom.roundToInt()}x" else "1x", zoom > 1.01f, Modifier.width(26.dp).height(16.dp), Pal.blue) { zoom = 1f; viewStart = 0f }
+            Btn("+", false, Modifier.width(20.dp).height(16.dp), Pal.dim) { zoom = min(16f, zoom * 2f) }
         }
     }
 }
 
+// __SAMPLER_PANEL_PLACEHOLDER__
 
 private fun wtMiniText(i: Int, v: Float): String {
     val us = java.util.Locale.US
@@ -951,7 +943,25 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     val c = t.cfg; val names = Names.instParams.getOrNull(t.instType) ?: emptyList()
     val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
     var full by remember { mutableStateOf(false) }
-    if (full) WavetableFull(ui, t) { full = false }
+    if (full) {
+        if (t.instType == 5) {
+            Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Column(
+                    Modifier.fillMaxWidth(0.94f).background(Pal.panel, RoundedCornerShape(6.dp))
+                        .border(1.dp, Pal.orange, RoundedCornerShape(6.dp)).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sampler · ${t.name}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Btn(L("Закрыть", "Close"), false, Modifier.width(76.dp).height(26.dp), Pal.orange) { full = false }
+                    }
+                    SamplerPanel(ui, t, bindCol, expanded = true)
+                }
+            }
+        } else {
+            WavetableFull(ui, t) { full = false }
+        }
+    }
     LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
     val cols = max(4, (names.size + 1) / 2)
     val cardW = when (t.instType) {
@@ -962,7 +972,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(116.dp))
-        if (t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
+        if (t.instType == 5 || t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
         when (t.instType) {
             5 -> SamplerPanel(ui, t, bindCol)
