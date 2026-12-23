@@ -272,9 +272,74 @@ public:
 // One-Shot: ноты проигрывают весь сэмпл (с транспонированием по клавишам), длина ноты не важна (если Gate выключен).
 // Slice: клавиши C1 (36) и выше запускают слайсы по порядку, слайс играет до начала следующего, без транспонирования по клавишам.
 class SamplerInst : public Instrument {
-    struct V { bool on = false, gate = false, slice = false; int note = -1, idx = -1; float vel = 0; double pos = 0, endPos = 0; uint32_t age = 0; Adsr env; Biquad fl, fr; };
+    struct V { bool on = false, gate = false, slice = false, rev = false; int note = -1, idx = -1; float vel = 0; double pos = 0, startPos = 0, endPos = 0; uint32_t age = 0; Adsr env; Biquad fl, fr; };
     V vs[8]; uint32_t clock = 0; SampleData* smp = nullptr; SliceSet* sl = nullptr; int root = 60;
     float peaks[128]{};
+    int snapZero(int idx, int win = 96) const {
+        if (!smp || !smp->l || smp->frames <= 4) return idx;
+        int fr = smp->frames;
+        int best = (int)clampf((float)idx, 0.f, (float)(fr - 1));
+        float bestAbs = std::fabs(smp->l[best]);
+        int a = std::max(1, best - win), b = std::min(fr - 2, best + win);
+        for (int i = a; i <= b; i++) {
+            float v0 = smp->l[i - 1], v1 = smp->l[i];
+            if ((v0 <= 0.f && v1 >= 0.f) || (v0 >= 0.f && v1 <= 0.f)) {
+                float av = std::fabs(v1);
+                if (av < bestAbs) { bestAbs = av; best = i; }
+            }
+        }
+        return best;
+    }
+    void autoSliceGrid(int div) {
+        if (!smp || smp->frames < 64) return;
+        int n = std::max(2, std::min(64, div));
+        SliceSet* ns = new SliceSet();
+        ns->n = n;
+        int fr = smp->frames;
+        for (int i = 0; i < n; i++) {
+            int raw = (int)((long long)i * fr / n);
+            ns->pos[i] = i == 0 ? 0 : snapZero(raw, 128);
+        }
+        SliceSet* old = swapSlices(ns);
+        delete old;
+        p[11] = 0.85f;
+    }
+    void autoSliceTransients() {
+        if (!smp || !smp->l || smp->frames < 256) return;
+        int fr = smp->frames;
+        int hop = 256;
+        int steps = fr / hop;
+        if (steps < 4) { autoSliceGrid(8); return; }
+        SliceSet* ns = new SliceSet();
+        ns->pos[0] = 0;
+        int count = 1;
+        float envFast = 0.f, envSlow = 0.f;
+        int minGap = std::max(hop * 4, fr / 48);
+        int lastPos = 0;
+        for (int st = 0; st < steps && count < 32; st++) {
+            int i0 = st * hop, i1 = std::min(fr, i0 + hop);
+            float e = 0.f;
+            for (int i = i0; i < i1; i++) {
+                float a = std::fabs(smp->l[i]);
+                if (smp->r) a = std::max(a, std::fabs(smp->r[i]));
+                if (a > e) e = a;
+            }
+            envFast += (e - envFast) * (e > envFast ? 0.65f : 0.12f);
+            envSlow += (e - envSlow) * 0.06f;
+            if (st > 1 && (i0 - lastPos) >= minGap && envFast > envSlow * 1.48f + 0.035f) {
+                int sp = snapZero(i0, 128);
+                if (sp - lastPos >= minGap) {
+                    ns->pos[count++] = sp;
+                    lastPos = sp;
+                }
+            }
+        }
+        if (count < 2) { delete ns; autoSliceGrid(8); return; }
+        ns->n = count;
+        SliceSet* old = swapSlices(ns);
+        delete old;
+        p[11] = 0.85f;
+    }
     int mode() const { float m = v(11); return m < 0.34f ? 0 : (m < 0.67f ? 1 : 2); }
     void rebuildPeaks(const SampleData* s) {
         for (int k = 0; k < 128; k++) peaks[k] = 0.f;
@@ -299,7 +364,7 @@ class SamplerInst : public Instrument {
     }
 public:
     static constexpr int SLICE_BASE = 36;
-    SamplerInst() { type = 5; float d[16] = {0.f, 0.f, 0.5f, 1.f, 0.1f, 0.f, 0.f, 0.5f, 1.f, 0.3f, 0.8f}; for (int i = 0; i < 16; i++) p[i] = i < 11 ? d[i] : 0.5f; p[11] = 0.f; p[12] = 1.f; p[13] = 0.f; }
+    SamplerInst() { type = 5; float d[16] = {0.f, 0.f, 0.5f, 1.f, 0.1f, 0.f, 0.f, 0.5f, 1.f, 0.3f, 0.8f}; for (int i = 0; i < 16; i++) p[i] = i < 11 ? d[i] : 0.5f; p[11] = 0.f; p[12] = 1.f; p[13] = 0.f; p[14] = 0.f; }
     ~SamplerInst() override { sampleRelease(smp); delete sl; }
     SampleData* swapSample(SampleData* s, int rootNote) override {
         for (auto& x : vs) { x.on = false; x.env.kill(); }
@@ -322,6 +387,12 @@ public:
             if (hi < lo) hi = lo;
             int np = (int)std::round(clampf(val, 0.f, 1.f) * (float)fr);
             sl->pos[idx] = std::max(lo, std::min(hi, np));
+            return;
+        }
+        if (id == 70) {
+            int cmdVal = (int)std::round(val);
+            if (cmdVal < 0) autoSliceTransients();
+            else if (cmdVal >= 2) autoSliceGrid(cmdVal);
         }
     }
     float getExt(int id) const override {
@@ -340,6 +411,11 @@ public:
             return clampf((float)sl->pos[idx] / (float)smp->frames, 0.f, 1.f);
         }
         if (id >= 68 && id < 196) return peaks[id - 68];
+        if (id == 196) {
+            uint32_t bestAge = 0; int bestIdx = -1;
+            for (const auto& x : vs) if (x.on && x.slice && x.age >= bestAge) { bestAge = x.age; bestIdx = x.idx; }
+            return (float)bestIdx;
+        }
         return 0.f;
     }
     void noteOn(int note, float vel) override {
@@ -353,8 +429,11 @@ public:
         int k = -1; uint32_t oldest = 0;
         for (int i = 0; i < 8; i++) if (!vs[i].on) { k = i; break; }
         if (k < 0) for (int i = 0; i < 8; i++) { uint32_t a = clock - vs[i].age; if (a >= oldest) { oldest = a; k = i; } }
-        V& x = vs[k]; x.on = true; x.gate = true; x.note = note; x.vel = vel; x.age = ++clock; x.slice = isSlice; x.idx = idx;
-        x.pos = start; x.endPos = std::min(endp, (double)fr); x.env.kill(); x.env.on(); x.fl.reset(); x.fr.reset();
+        bool isRev = v(14) > 0.5f;
+        double clampedEnd = std::min(endp, (double)fr);
+        V& x = vs[k]; x.on = true; x.gate = true; x.note = note; x.vel = vel; x.age = ++clock; x.slice = isSlice; x.idx = idx; x.rev = isRev;
+        x.startPos = start; x.endPos = clampedEnd; x.pos = isRev ? std::max(start, clampedEnd - 1.0) : start;
+        x.env.kill(); x.env.on(); x.fl.reset(); x.fr.reset();
     }
     void noteOff(int note) override {
         int md = mode(); if (md != 0 && v(13) < 0.5f) return;   // One-Shot / Slice в режиме Trigger игнорируют note off
@@ -373,17 +452,31 @@ public:
             double rate = x.slice ? std::pow(2.0, tune / 12.0) : std::pow(2.0, (x.note - root + tune) / 12.0);
             float cut = expMap(clampf(v(3) + v(5) * x.env.v * 0.5f, 0.f, 1.f), 30.f, 18000.f);
             x.fl.set(BQ_LP, cut, 0.6f + v(4) * v(4) * 10.f); x.fr.coefs(x.fl);
-            int start = (int)(v(0) * fr * 0.9f), end = (int)x.endPos; if (end <= start + 1) end = start + 2;
+            int start = (int)x.startPos, end = (int)x.endPos; if (end <= start + 1) end = start + 2;
             for (int i = 0; i < n; i++) {
                 int ip = (int)x.pos; float t = (float)(x.pos - ip);
                 auto g = [&](const float* d, int k) { if (loop) { int len = std::max(1, end - start); k = start + (((k - start) % len) + len) % len; } else if (k < 0 || k >= fr) return 0.f; return d[k]; };
                 float sl_ = hermite(g(smp->l, ip - 1), g(smp->l, ip), g(smp->l, ip + 1), g(smp->l, ip + 2), t);
                 float sr = hermite(g(smp->r, ip - 1), g(smp->r, ip), g(smp->r, ip + 1), g(smp->r, ip + 2), t);
                 float e = x.env.tick() * x.vel * vol;
-                if (!loop) { double left = x.endPos - x.pos; if (left < 64.0) e *= (float)std::max(0.0, left / 64.0); }   // короткий фейд конца без щелчка
+                if (!loop) {
+                    double left = x.rev ? (x.pos - x.startPos) : (x.endPos - x.pos);
+                    if (left < 64.0) e *= (float)std::max(0.0, left / 64.0);
+                }
                 l[i] += x.fl.proc(sl_) * e; r[i] += x.fr.proc(sr) * e;
-                x.pos += rate;
-                if (x.pos >= x.endPos) { if (loop) x.pos = start + std::fmod(x.pos - start, (double)std::max(1, end - start)); else { x.on = false; break; } }
+                if (x.rev) {
+                    x.pos -= rate;
+                    if (x.pos < x.startPos) {
+                        if (loop) x.pos = x.endPos - 1.0 - std::fmod(x.startPos - x.pos, (double)std::max(1, end - start));
+                        else { x.on = false; break; }
+                    }
+                } else {
+                    x.pos += rate;
+                    if (x.pos >= x.endPos) {
+                        if (loop) x.pos = x.startPos + std::fmod(x.pos - x.startPos, (double)std::max(1, end - start));
+                        else { x.on = false; break; }
+                    }
+                }
             }
             if (x.env.st == Adsr::IDLE) x.on = false;
         }
