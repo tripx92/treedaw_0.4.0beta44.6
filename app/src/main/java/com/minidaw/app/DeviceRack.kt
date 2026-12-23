@@ -475,12 +475,22 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     val c = t.cfg
     val mode = min(2, (c[25 + 11] * 3f).toInt())
     val startV = c[25 + 0].coerceIn(0f, 1f)
-    val loopV = c[25 + 1].coerceIn(0f, 1f)
+    val loopOn = c[25 + 1] > 0.5f
     val endV = c[25 + 12].coerceIn(0.01f, 1f)
+    val ext = remember(t.id) { FloatArray(640) }
+    ui.tick
+    Native.instExt(t.id, ext)
+    val hasWave = ext[0] > 0.5f
+    val playPos = ext[1]
+    val sliceCount = ext[2].toInt().coerceIn(0, 64)
+    val rootMidi = ext[3].toInt().let { if (it in 0..127) it else 60 }
+    val rootName = "${Names.note[rootMidi % 12]}${rootMidi / 12 - 1}"
+
     val smpName = when {
         t.sampleSrc.isNotEmpty() -> android.net.Uri.decode(t.sampleSrc).substringAfterLast('/').substringAfterLast(':')
         t.samplerFrom != null -> L("Сэмпл из клипа (Slice/Audio)", "Clip Sample (Slice/Audio)")
-        else -> L("Нет сэмпла — нажмите Load в браузере", "No sample — click Load in Browser")
+        hasWave -> L("Загруженный сэмпл", "Loaded Sample")
+        else -> L("Нет сэмпла — нажмите Браузер", "No sample — click Browser")
     }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -488,38 +498,87 @@ private fun SamplerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
                 Btn(label, mode == idx, Modifier.width(56.dp).height(22.dp), Pal.orange) { ui.setInst(t, 11, (idx + 0.1f) / 3f) }
             }
             Spacer(Modifier.weight(1f))
-            Text("Root: C3", fontSize = 9.sp, color = Pal.dim)
-            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(62.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
+            Text("Root: $rootName", fontSize = 9.sp, color = Pal.dim)
+            Btn(L("Браузер", "Browser"), ui.showBrowser, Modifier.width(64.dp).height(22.dp), Pal.blue) { ui.showBrowser = true }
         }
         Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(3.dp))
-                .background(if (Pal.live) Color(0xFF2B2E33) else Color(0xFF0A0D12))
+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(3.dp))
+                .background(if (Pal.live) Color(0xFF23262C) else Color(0xFF0A0D12))
                 .border(1.dp, Pal.line, RoundedCornerShape(3.dp))
                 .pointerInput(t.id) {
-                    detectDragGestures { ch, _ ->
+                    var dragStart = true
+                    detectDragGestures(
+                        onDragStart = { o ->
+                            val nx = (o.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            dragStart = abs(nx - startV) <= abs(nx - endV)
+                        }
+                    ) { ch, _ ->
                         ch.consume()
                         val x = (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        if (abs(x - startV) <= abs(x - endV)) ui.setInst(t, 0, min(x, endV - 0.02f)) else ui.setInst(t, 12, max(x, startV + 0.02f))
+                        if (dragStart) ui.setInst(t, 0, min(x, endV - 0.02f))
+                        else ui.setInst(t, 12, max(x, startV + 0.02f))
                     }
                 }
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                val w = size.width; val h = size.height; val x0 = startV * w; val x1 = max(x0 + 4f, endV * w); val xl = loopV * w
-                drawRect(Color.Black.copy(alpha = 0.45f), Offset.Zero, Size(x0, h))
-                drawRect(Color.Black.copy(alpha = 0.45f), Offset(x1, 0f), Size(max(0f, w - x1), h))
-                drawRect(Pal.orange.copy(alpha = 0.18f), Offset(x0, 0f), Size(x1 - x0, h))
-                for (k in 0 until 64) {
-                    val bx = x0 + (x1 - x0) * (k + 0.5f) / 64f
-                    val amp = (0.25f + 0.65f * abs(sin(k * 0.42f)) * (1f - k / 83f)).coerceIn(0.1f, 0.9f)
-                    drawLine(Pal.orange.copy(alpha = 0.85f), Offset(bx, h * (0.5f - amp * 0.4f)), Offset(bx, h * (0.5f + amp * 0.4f)), 2f)
+                val w = size.width; val h = size.height
+                val topH = 16.dp.toPx()
+                val waveTop = topH + 2f
+                val waveH = max(8f, h - waveTop - 2f)
+                val midY = waveTop + waveH * 0.5f
+                val x0 = startV * w
+                val x1 = max(x0 + 4f, endV * w)
+
+                drawLine(Color.White.copy(alpha = 0.08f), Offset(0f, midY), Offset(w, midY), 1f)
+
+                if (hasWave) {
+                    for (k in 0 until 128) {
+                        val bx = w * (k + 0.5f) / 128f
+                        val inRegion = bx in x0..x1
+                        val amp = ext[68 + k].coerceIn(0.02f, 1f)
+                        val halfBar = amp * (waveH * 0.46f)
+                        val barCol = if (inRegion) Pal.orange else Pal.orange.copy(alpha = 0.25f)
+                        drawLine(barCol, Offset(bx, midY - halfBar), Offset(bx, midY + halfBar), max(1.5f, w / 150f))
+                    }
+                } else {
+                    for (k in 0 until 64) {
+                        val bx = w * (k + 0.5f) / 64f
+                        val amp = (0.14f + 0.22f * abs(sin(k * 0.35f))).coerceIn(0.05f, 0.4f)
+                        drawLine(Pal.dim.copy(alpha = 0.28f), Offset(bx, midY - amp * waveH * 0.4f), Offset(bx, midY + amp * waveH * 0.4f), 1.5f)
+                    }
                 }
-                drawLine(Pal.green, Offset(x0, 0f), Offset(x0, h), 2f)
-                if (mode == 0) drawLine(Pal.blue, Offset(xl, 0f), Offset(xl, h), 1.5f)
-                drawLine(Pal.red, Offset(x1, 0f), Offset(x1, h), 2f)
+
+                if (x0 > 0f) drawRect(Color.Black.copy(alpha = 0.48f), Offset(0f, topH), Size(x0, h - topH))
+                if (x1 < w) drawRect(Color.Black.copy(alpha = 0.48f), Offset(x1, topH), Size(max(0f, w - x1), h - topH))
+                if (mode == 0 && loopOn) {
+                    drawRect(Pal.blue.copy(alpha = 0.12f), Offset(x0, topH), Size(max(0f, x1 - x0), h - topH))
+                }
+
+                if (mode == 2 && sliceCount > 0) {
+                    for (si in 0 until sliceCount) {
+                        val sp = ext[4 + si]
+                        if (sp in 0f..1f) {
+                            val sx = sp * w
+                            drawLine(Color(0xFF38E8FF).copy(alpha = 0.75f), Offset(sx, topH), Offset(sx, h), 1.2f)
+                        }
+                    }
+                }
+
+                val fw = 12.dp.toPx(); val fh = 11.dp.toPx()
+                drawLine(Pal.green, Offset(x0, topH), Offset(x0, h), 2f)
+                drawRect(Pal.green, Offset(x0, topH), Size(fw, fh))
+                drawLine(Pal.red, Offset(x1, topH), Offset(x1, h), 2f)
+                drawRect(Pal.red, Offset(x1 - fw, topH), Size(fw, fh))
+
+                if (playPos in 0f..1f) {
+                    val px = playPos * w
+                    drawLine(Color.White, Offset(px, topH), Offset(px, h), 1.8f)
+                }
             }
-            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.58f)).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(smpName, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("S:${(startV * 100).roundToInt()}%  E:${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 9.sp)
+                val infoTag = if (mode == 2 && sliceCount > 0) "Slices:$sliceCount  " else if (mode == 0 && loopOn) "LOOP  " else ""
+                Text("${infoTag}S:${(startV * 100).roundToInt()}%  E:${(endV * 100).roundToInt()}%", color = Color(0xFFCCCCCC), fontSize = 9.sp)
             }
         }
         Column(Modifier.fillMaxWidth().border(1.dp, Pal.line, RoundedCornerShape(2.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
