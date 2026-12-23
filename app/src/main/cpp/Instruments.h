@@ -307,6 +307,23 @@ public:
         SampleData* o = smp; smp = s; root = rootNote; return o;
     }
     SliceSet* swapSlices(SliceSet* s) override { for (auto& x : vs) if (x.slice) { x.on = false; x.env.kill(); } SliceSet* o = sl; sl = s; return o; }
+    void setExt(int id, float val) override {
+        if (id == 3) {
+            int r = (int)std::round(val);
+            if (r >= 0 && r <= 127) root = r;
+            return;
+        }
+        if (id >= 4 && id < 68 && sl && smp && smp->frames > 32) {
+            int idx = id - 4;
+            if (idx < 0 || idx >= sl->n) return;
+            int fr = smp->frames;
+            int lo = idx > 0 ? sl->pos[idx - 1] + 16 : 0;
+            int hi = idx + 1 < sl->n ? sl->pos[idx + 1] - 16 : fr - 16;
+            if (hi < lo) hi = lo;
+            int np = (int)std::round(clampf(val, 0.f, 1.f) * (float)fr);
+            sl->pos[idx] = std::max(lo, std::min(hi, np));
+        }
+    }
     float getExt(int id) const override {
         if (id == 0) return (smp && smp->frames > 0) ? 1.f : 0.f;
         if (id == 1) {
