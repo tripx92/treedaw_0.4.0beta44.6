@@ -11,6 +11,7 @@
 #include "PureSub.h"
 #include "Genome.h"
 #include "DrumSynth.h"
+#include "VortexSynth.h"
 
 namespace mdaw {
 
@@ -565,6 +566,7 @@ inline Instrument* makeInstrument(int type) {
         case 8: return new PureSub();
         case 9: return new GenomeSynth();
         case 10: return new DrumSynth();
+        case 11: return new VortexSynth();
         default: return nullptr;
     }
 }

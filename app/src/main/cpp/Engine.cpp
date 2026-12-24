@@ -1036,7 +1036,7 @@ static WTable* builtinCache(int i) {
     std::lock_guard<std::mutex> g(m); if (!c[i]) c[i] = wtBuiltin(i); return c[i];
 }
 bool Engine::getInstExt(int t, float* out) {
-    if (t < 0 || t >= MAX_TRACKS || !trk[t].exists || !trk[t].inst || (trk[t].inst->type != 5 && trk[t].inst->type != 7 && trk[t].inst->type != 8 && trk[t].inst->type != 9 && trk[t].inst->type != 10)) return false;
+    if (t < 0 || t >= MAX_TRACKS || !trk[t].exists || !trk[t].inst || (trk[t].inst->type != 5 && trk[t].inst->type != 7 && trk[t].inst->type != 8 && trk[t].inst->type != 9 && trk[t].inst->type != 10 && trk[t].inst->type != 11)) return false;
     for (int i = 0; i < WTX_N; i++) out[i] = trk[t].inst->getExt(i); return true;
 }
 bool Engine::loopletToClip(int t, int slot, int dt, int ds) {
