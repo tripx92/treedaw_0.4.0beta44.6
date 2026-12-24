@@ -56,7 +56,7 @@ object Names {
     val actions = listOf("None", "Stop", "Again", "Previous", "Next", "First", "Last", "Any", "Other")
     val release = listOf("None", "Stop", "Return", "Next", "Previous")
     val warp = listOf("Off", "Re-Pitch", "Beats", "Tones", "Texture", "Complex", "Complex Pro")
-    val inst = listOf("Analog Poly", "Hybrid", "Wave Morph", "FM Four", "Drum Kit", "Sampler", "Pluck", "Wavetable", "Pure Sub", "Genome", "Drum Synth")
+    val inst = listOf("Analog Poly", "Hybrid", "Wave Morph", "FM Four", "Drum Kit", "Sampler", "Pluck", "Wavetable", "Pure Sub", "Genome", "Drum Synth", "Vortex 4")
     val fx = listOf("Filter", "Compressor", "EQ", "Saturator", "Bitcrush", "Chorus", "Phaser", "Flanger", "Delay", "Reverb", "Tremolo/Pan", "Gate", "Pump", "Utility", "Stutter", "Ring Mod", "Limiter", "OTT", "Multi-FX / OTT", "Phase Disperser", "Morph Rack", "Beat Repeat", "Vocal Strip", "EQ Eight", "Looplet", "MB / M-S Rack", "S4BR", "Studio EQ")
     val modType = listOf("Off", "LFO", "Steps", "Env Follow", "Macro", "Velocity", "Clip Pos")
     val lfoShape = listOf("Sine", "Tri", "Saw", "Square", "S&H", "Smooth")
@@ -74,7 +74,8 @@ object Names {
         listOf("Pos A", "Pos B", "Osc B Mix", "B Detune", "Sub", "Unison", "Detune", "Cutoff", "Reso", "Env>Cut", "Attack", "Decay", "Sustain", "Release", "Warp A", "Volume"),
         listOf("Wave", "Octave", "Harm 2", "Harm 3", "H.Tone", "Punch", "Punch Time", "Sub Drive", "LPF", "Attack", "Decay", "Sustain", "Release", "Duck", "Duck Rel", "Volume"),
         listOf("Atonality", "Release", "Tone", "Tuning", "Volume"),
-        listOf("Volume"))
+        listOf("Volume"),
+        listOf("Cutoff 1", "Reso 1", "Cutoff 2", "Reso 2", "Env2>Cut", "Osc1 Det", "Osc2 Det", "FM / CtrlA", "X-Comp", "Warm", "Attack", "Decay", "Sustain", "Release", "LFO Amt", "Volume"))
     val fxParams = listOf(
         listOf("Cutoff", "Reso", "Mode", "LFO Amt", "LFO Rate", "Drive", "Mix"), listOf("Thresh", "Ratio", "Attack", "Release", "Makeup", "Mix"),
         listOf("Low", "Mid", "Mid Freq", "Mid Q", "High", "Low Cut"), listOf("Drive", "Type", "Tone", "Output", "Mix"),

@@ -1210,6 +1210,8 @@ private fun InstCard(ui: UiState, t: TrackUi) {
                     SamplerPanel(ui, t, bindCol, expanded = true)
                 }
             }
+        } else if (t.instType == 11) {
+            VortexFull(ui, t) { full = false }
         } else {
             WavetableFull(ui, t) { full = false }
         }
@@ -1220,16 +1222,18 @@ private fun InstCard(ui: UiState, t: TrackUi) {
         5 -> 468.dp
         7 -> 492.dp
         9 -> 446.dp
+        11 -> 512.dp
         else -> max(292, cols * 56 + 26).dp
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(116.dp))
-        if (t.instType == 5 || t.instType == 7) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
+        if (t.instType == 5 || t.instType == 7 || t.instType == 11) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
         when (t.instType) {
             5 -> SamplerPanel(ui, t, bindCol)
             7 -> WavetableMiniPanel(ui, t, bindCol)
             9 -> GenomePanel(ui, t, bindCol)
+            11 -> VortexPanel(ui, t, bindCol)
             else -> RichInstPanel(ui, t, bindCol)
         }
     }

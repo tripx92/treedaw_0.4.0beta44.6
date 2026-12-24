@@ -131,11 +131,8 @@ fun DetailStrip(ui: UiState) {
             else if (LiveUi.detailMode == 2) MixerView(ui)
             else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp)) { DeviceOrBus(ui, t) }
         }
-        // нижняя строка: кнопка ? (Info View) слева, переключатель Clip / Device / Mix и разворот справа
+        // нижняя строка: инфо слева, переключатель Clip / Device / Mix и разворот справа
         Row(Modifier.fillMaxWidth().height(34.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Btn("?", Help.infoOpen, Modifier.width(28.dp).fillMaxHeight(), Pal.orange) {
-                Help.infoOpen = !Help.infoOpen
-            }
             val c = if (t != null && ui.selScene in 0 until Native.MAX_SCENES) t.clips[ui.selScene] else null
             val txt = when {
                 t == null -> L("Выберите дорожку или клип", "Select a track or clip")
@@ -163,12 +160,7 @@ private fun DeviceChip(name: String, on: Boolean, color: Color, onClick: () -> U
 /** Узкая полоса внизу окна (как в Live): три кнопки раскрывают нижнюю панель на Clip / Device / Mixer, не меняя вид Session или Arrangement. */
 @Composable
 fun DetailBar(ui: UiState) {
-    Row(Modifier.fillMaxWidth().height(24.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Btn("?", Help.infoOpen, Modifier.width(26.dp).fillMaxHeight(), Pal.orange) {
-            Help.infoOpen = !Help.infoOpen
-            
-        }
-        Spacer(Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().height(24.dp).background(Pal.panel2).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
         val names = listOf("Clip", "Device", "Mix")
         names.forEachIndexed { m, n -> Btn(n, false, Modifier.width(64.dp).fillMaxHeight(), Pal.orange) { LiveUi.openDetail(m) } }
     }
