@@ -195,24 +195,28 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
     }
 }
 
-/** Единый блок Info View в левом нижнем углу (синхронизирован с Help.infoOpen и кнопкой ?). */
+/** Единый блок Info View в левом нижнем углу (управляется верхней кнопкой ?). */
 @Composable
 fun InfoViewBox(modifier: Modifier = Modifier) {
     if (!Help.infoOpen) {
         Row(
             modifier.height(22.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
                 .border(0.5.dp, Pal.line, RoundedCornerShape(3.dp))
-                .clickable { Help.infoOpen = true }
+                .clickable { Help.infoOpen = true; Help.on = true }
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Info View", color = Pal.dim, fontSize = 9.sp, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Pal.btn),
-                contentAlignment = Alignment.Center
-            ) { Text("?", color = Pal.orange, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            Text("▸", color = Pal.dim, fontSize = 10.sp)
         }
         return
+    }
+    val titleText = (Help.hoverTitle ?: "").ifEmpty { "Info View" }
+    val bodyText = (Help.hoverDesc ?: Help.card ?: "").ifEmpty {
+        L(
+            "Наведите курсор или коснитесь любого регулятора/кнопки, чтобы увидеть подробную подсказку.",
+            "Hover or touch any knob, slider or button to see its description here."
+        )
     }
     Column(
         modifier.height(86.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2)
@@ -220,9 +224,9 @@ fun InfoViewBox(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val active = !Help.hoverTitle.isNullOrEmpty()
+            val active = !Help.hoverTitle.isNullOrEmpty() || !Help.card.isNullOrEmpty()
             Text(
-                (Help.hoverTitle ?: "").ifEmpty { "Info View" },
+                titleText,
                 color = if (active) Pal.orange else Pal.text,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -231,21 +235,16 @@ fun InfoViewBox(modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f)
             )
             Box(
-                Modifier.size(16.dp).clip(RoundedCornerShape(2.dp)).background(Pal.orange)
-                    .clickable { Help.infoOpen = false },
+                Modifier.size(16.dp).clip(RoundedCornerShape(2.dp))
+                    .clickable { Help.infoOpen = false; Help.on = false; Help.card = null },
                 contentAlignment = Alignment.Center
-            ) { Text("?", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("▾", color = Pal.dim, fontSize = 10.sp) }
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Pal.line))
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Text(
-                (Help.hoverDesc ?: "").ifEmpty {
-                    L(
-                        "Наведите курсор или коснитесь любого регулятора/кнопки, чтобы увидеть подробную подсказку.",
-                        "Hover or touch any knob, slider or button to see its description here."
-                    )
-                },
-                color = Pal.text.copy(alpha = 0.85f),
+                bodyText,
+                color = Pal.text.copy(alpha = 0.88f),
                 fontSize = 9.sp,
                 lineHeight = 11.sp
             )

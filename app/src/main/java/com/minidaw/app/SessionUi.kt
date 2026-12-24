@@ -66,7 +66,12 @@ fun TopBar(ui: UiState) {
                 item(if (Pal.live) "Theme: Sci-Fi HUD" else "Theme: Live (grey)") { Pal.live = !Pal.live }
             }
         }
-        Btn("?", Help.on, Modifier.width(26.dp).height(26.dp), Pal.green) { Help.on = !Help.on; Help.card = if (Help.on) L("Режим подсказок: нажмите на любую кнопку или ручку - покажу, что она делает. Повторное нажатие на ? выключает режим.", "Help mode: tap any button or knob and I will explain what it does. Tap ? again to leave the mode.") else null }
+        Btn("?", Help.infoOpen || Help.on, Modifier.width(26.dp).height(26.dp), Pal.green) {
+            val next = !(Help.infoOpen || Help.on)
+            Help.on = next
+            Help.infoOpen = next
+            Help.card = null
+        }
         Btn("Tap", false, Modifier.width(38.dp).height(26.dp)) { ui.tap() }
         BpmControl(ui)
         Box(Modifier.width(34.dp).height(26.dp).background(Pal.field, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) { Text("4 / 4", color = Pal.text, fontSize = 10.sp) }
