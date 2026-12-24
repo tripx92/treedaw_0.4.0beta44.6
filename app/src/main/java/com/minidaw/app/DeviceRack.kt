@@ -1216,7 +1216,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
             WavetableFull(ui, t) { full = false }
         }
     }
-    LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9) ui.refreshExt(t) }
+    LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9 || t.instType == 11) ui.refreshExt(t) }
     val cols = max(4, (names.size + 1) / 2)
     val cardW = when (t.instType) {
         5 -> 468.dp
