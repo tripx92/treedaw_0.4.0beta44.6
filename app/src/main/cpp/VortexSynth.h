@@ -123,7 +123,7 @@ public:
         x.f2Lp1 = x.f2Bp1 = x.f2Lp2 = x.f2Bp2 = x.f2Lp1R = x.f2Bp1R = x.f2Lp2R = x.f2Bp2R = 0.f;
         for (int o = 0; o < 4; o++) {
             float sp = ext[o * 12 + 10];
-            for (int u = 0; u < 9; u++) { double bp = (sp > 0.02f) ? ((rng.next() & 0xFFFF) / 65536.0) * sp : 0.0; x.osc[o].ph[u] = bp; x.osc[o].modPh[u] = bp * 0.5; }
+            for (int u = 0; u < 9; u++) { double bp = (sp > 0.02f) ? (double)rng.next() * sp : 0.0; x.osc[o].ph[u] = bp; x.osc[o].modPh[u] = bp * 0.5; }
         }
     }
     void noteOff(int note) override { for (auto& x : vs) if (x.on && x.gate && x.note == note) { x.gate = false; x.env1.off(); x.env2.off(); } }
