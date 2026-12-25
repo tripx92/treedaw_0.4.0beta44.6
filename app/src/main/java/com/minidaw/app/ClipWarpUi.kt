@@ -242,7 +242,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                             if (mode in 4..6) { if (dbl) { ui.setClip(t, s, Native.C_LOOP, if (clip.info[17] > 0.5f) 0f else 1f); tapT[0] = Long.MIN_VALUE / 2 } }   // двойной тап по скобке: Loop On/Off
                             else if (mode == 7) {
                                 cursor = snapB(bOf(pos.x)).coerceIn(0f, cc.len)
-                                if (dbl) { ui.setClip(t, s, Native.C_START, cursor); ui.launchClip(t, s); tapT[0] = Long.MIN_VALUE / 2 }
+                                if (dbl) { ui.setClip(t, s, Native.C_START, cursor); Native.c(Native.OP_LAUNCH, t.id, s, 0); tapT[0] = Long.MIN_VALUE / 2 }
                             }
                             else if (mi != null) { if ((dbl || mi == selAtDown) && mi in clip.markers.indices) { clip.markers.removeAt(mi); sel = -1; ui.pushMarkers(t, s); tapT[0] = Long.MIN_VALUE / 2 } else sel = mi }   // повторный тап по жёлтому маркеру снимает фиксацию: он снова серый
                             else if (dbl) {

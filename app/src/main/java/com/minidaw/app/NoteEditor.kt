@@ -296,7 +296,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                         if (r == 0 && !movedRuler) {
                             if (dt - brTap[0] < 320L && !readOnly) {
                                 val st = v.snap(v.beatAt(px)).coerceIn(0f, max(0f, lE - 0.25f))
-                                ui.setClip(t, s, Native.C_START, st); ui.launchClip(t, s); brTap[0] = Long.MIN_VALUE / 2
+                                ui.setClip(t, s, Native.C_START, st); Native.c(Native.OP_LAUNCH, t.id, s, 0); brTap[0] = Long.MIN_VALUE / 2
                             } else brTap[0] = dt
                         }
                         if (r == 1) pinch(v); return@awaitEachGesture
