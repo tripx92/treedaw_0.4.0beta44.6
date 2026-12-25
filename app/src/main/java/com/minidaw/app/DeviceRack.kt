@@ -37,37 +37,41 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.*
 
-/** Цвета слотов модуляторов M1..M4: дуга вокруг ручки и подсветка привязки. */
-val MOD_COLORS = listOf(Color(0xFFFFB000), Color(0xFFFF4FD8), Color(0xFF7CFF4F), Color(0xFFB38CFF))
+/** Цвета источников модуляции: 0..3 = LFO/Env модуляторы M1..M4, 4..11 = 8 Macro-ручек стойки Macro 1..8. */
+val MOD_COLORS = listOf(
+    Color(0xFFFFB000), Color(0xFFFF4FD8), Color(0xFF7CFF4F), Color(0xFFB38CFF),
+    Color(0xFF2EE67D), Color(0xFF00D4B8), Color(0xFF39C5FF), Color(0xFF7A9EFF),
+    Color(0xFFC87CFF), Color(0xFFFF6BA8), Color(0xFFFF9E44), Color(0xFFE6D84A)
+)
 /** Источники матрицы Wavetable 1..6 (LFO1-4, Env2, Env3) - те же цвета для LFO, отдельные для огибающих. */
 val WT_SRC_COLORS = listOf(Color.Gray, MOD_COLORS[0], MOD_COLORS[1], MOD_COLORS[2], MOD_COLORS[3], Color(0xFF4FC3FF), Color(0xFFFF6B6B))
 private val WT_SRC_NAMES = listOf("", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "ENV 2", "ENV 3")
 
-// ------------------------------------------------------------------ маршруты модуляции (общие 4 модулятора дорожки -> параметр)
-/** Индекс маршрута (0..7) для источника src и цели (tgt 6 = параметр FX slot/param, 7 = параметр инструмента, 1..5 = Volume/Pan/SendA/SendB/StripCut) или -1. */
+// ------------------------------------------------------------------ маршруты модуляции (4 модулятора + 8 Macro-ручек -> 24 маршрута)
 fun UiState.routeOf(t: TrackUi, src: Int, tgt: Int, slot: Int, param: Int): Int {
     val c = t.cfg
-    for (r in 0 until 8) {
-        val q = 132 + r * 5
+    for (r in 0 until 24) {
+        val q = routeBase(r)
         if (c[q + 1].toInt() == tgt && c[q].toInt() == src && (tgt < 6 || (c[q + 3].toInt() == param && (tgt != 6 || c[q + 2].toInt() == slot)))) return r
     }
     return -1
 }
-fun UiState.routeDepth(t: TrackUi, src: Int, tgt: Int, slot: Int, param: Int): Float { val r = routeOf(t, src, tgt, slot, param); return if (r < 0) 0f else t.cfg[132 + r * 5 + 4] }
-/** Все модуляторы, действующие на параметр: пары (цвет, глубина) для дуг вокруг ручки. */
+fun UiState.routeDepth(t: TrackUi, src: Int, tgt: Int, slot: Int, param: Int): Float { val r = routeOf(t, src, tgt, slot, param); return if (r < 0) 0f else t.cfg[routeBase(r) + 4] }
 fun UiState.modsOn(t: TrackUi, tgt: Int, slot: Int, param: Int, scale: Float = 1f): List<Pair<Color, Float>> {
     val c = t.cfg; val out = ArrayList<Pair<Color, Float>>()
-    for (r in 0 until 8) {
-        val q = 132 + r * 5
-        if (c[q + 1].toInt() == tgt && (tgt < 6 || (c[q + 3].toInt() == param && (tgt != 6 || c[q + 2].toInt() == slot)))) out.add(MOD_COLORS[c[q].toInt() and 3] to c[q + 4] * scale)
+    for (r in 0 until 24) {
+        val q = routeBase(r)
+        if (c[q + 1].toInt() == tgt && (tgt < 6 || (c[q + 3].toInt() == param && (tgt != 6 || c[q + 2].toInt() == slot)))) {
+            val sIdx = c[q].toInt().coerceIn(0, MOD_COLORS.lastIndex)
+            out.add(MOD_COLORS[sIdx] to c[q + 4] * scale)
+        }
     }
     return out
 }
-/** Задаёт глубину модуляции; |depth| < 1 % убирает маршрут. */
 fun UiState.bindRoute(t: TrackUi, src: Int, tgt: Int, slot: Int, param: Int, depth: Float) {
     var r = routeOf(t, src, tgt, slot, param)
     if (abs(depth) < 0.01f) { if (r >= 0) clearRoute(t, r); return }
-    if (r < 0) r = (0 until 8).firstOrNull { t.cfg[132 + it * 5 + 1].toInt() == 0 } ?: run { message = L("Все 8 маршрутов заняты", "All 8 routes are used"); return }
+    if (r < 0) r = (0 until 24).firstOrNull { t.cfg[routeBase(it) + 1].toInt() == 0 } ?: run { message = L("Все 24 маршрута заняты", "All 24 routes are used"); return }
     setRoute(t, r, src, tgt, if (tgt == 6) slot else 0, param, depth.coerceIn(-1f, 1f))
 }
 
@@ -1369,7 +1373,10 @@ private fun ModStrip(ui: UiState, t: TrackUi) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("MODULATORS", color = Pal.green, fontSize = 10.sp)
-            if (ui.modBind >= 0) Text(L("Привязка M${ui.modBind + 1}: тяните любую ручку вверх/вниз - глубина; тап по ручке: ±50 % или убрать. →  выход.", "Bind M${ui.modBind + 1}: drag any knob up/down for depth; tap a knob: ±50% or remove. → exits."), color = MOD_COLORS[ui.modBind], fontSize = 9.sp)
+            if (ui.modBind >= 0) {
+                val bName = if (ui.modBind < 4) "M${ui.modBind + 1}" else t.macroNames.getOrElse(ui.modBind - 4) { "Macro ${ui.modBind - 3}" }
+                Text(L("Привязка $bName: тяните любую ручку вверх/вниз - глубина; тап по ручке: ±50 % или убрать.", "Bind $bName: drag any knob up/down for depth; tap a knob: ±50% or remove."), color = MOD_COLORS[ui.modBind.coerceIn(0, MOD_COLORS.lastIndex)], fontSize = 9.sp)
+            }
             else Text(L("нажмите → у модулятора, затем тяните ручку", "press → on a modulator, then drag a knob"), color = Pal.dim, fontSize = 9.sp)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (slot in 0 until 4) ModCard(ui, t, slot) }
@@ -1392,6 +1399,72 @@ private fun DropDeviceZone(title: String, hint: String, accent: Color, options: 
     ) {
         Text(title, color = Pal.dim, fontSize = 11.sp, maxLines = 1)
         Chooser(options, 0, { if (it > 0) onPick(it - 1) }, Modifier.width(146.dp), Pal.btn)
+    }
+}
+
+/** Ableton-style 8 Macro-ручек стойки (Macro 1..8) с привязкой к любым параметрам и кнопкой Rand. */
+@Composable
+private fun RackMacrosCard(ui: UiState, t: TrackUi) {
+    val c = t.cfg
+    var renameIdx by remember { mutableIntStateOf(-1) }
+    var renameTxt by remember { mutableStateOf("") }
+    if (renameIdx in 0..7) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameIdx = -1 },
+            title = { Text(L("Имя макроса ${renameIdx + 1}", "Macro ${renameIdx + 1} Name"), fontSize = 14.sp) },
+            text = { androidx.compose.material3.OutlinedTextField(value = renameTxt, onValueChange = { if (it.length <= 16) renameTxt = it }, singleLine = true) },
+            confirmButton = { Btn("OK", true, Modifier.width(64.dp).height(28.dp), Pal.green) { t.macroNames[renameIdx] = renameTxt.trim().ifEmpty { "Macro ${renameIdx + 1}" }; renameIdx = -1 } },
+            dismissButton = { Btn(L("Отмена", "Cancel"), false, Modifier.width(72.dp).height(28.dp)) { renameIdx = -1 } }
+        )
+    }
+    DeviceCard("RACK MACROS", Pal.green, Modifier.width(268.dp), header = {
+        val anyBind = ui.modBind in 4..11
+        Btn(if (anyBind) "Map ✓" else "Map", anyBind, Modifier.width(52.dp).height(24.dp), Pal.green) {
+            ui.modBind = if (anyBind) -1 else 4
+        }
+        Btn("Rand", false, Modifier.width(44.dp).height(24.dp), Pal.orange) {
+            val mapped = (0 until 8).filter { m -> (0 until 24).any { r -> val q = ui.routeBase(r); c[q + 1].toInt() > 0 && c[q].toInt() == 4 + m } }
+            val targets = if (mapped.isNotEmpty()) mapped else (0 until 8).toList()
+            for (m in targets) ui.setMacro(t, m, kotlin.random.Random.nextFloat())
+        }
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (row in 0 until 2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (colIdx in 0 until 4) {
+                        val m = row * 4 + colIdx
+                        val srcId = 4 + m
+                        val col = MOD_COLORS[srcId]
+                        val v = c[720 + m].coerceIn(0f, 1f)
+                        val mappedCount = (0 until 24).count { r -> val q = ui.routeBase(r); c[q + 1].toInt() > 0 && c[q].toInt() == srcId }
+                        val isMapTarget = ui.modBind == srcId
+                        Column(
+                            Modifier.width(58.dp).background(if (isMapTarget) col.copy(alpha = 0.18f) else Pal.bg, RoundedCornerShape(3.dp))
+                                .border(if (isMapTarget) 1.dp else 0.5.dp, if (isMapTarget) col else Pal.line, RoundedCornerShape(3.dp)).padding(2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Knob(
+                                label = t.macroNames.getOrElse(m) { "M${m + 1}" },
+                                value = v,
+                                text = "${(v * 100f).roundToInt()}%",
+                                color = if (mappedCount > 0) col else Pal.dim,
+                                onChange = { ui.setMacro(t, m, it) },
+                                default = 0f,
+                                knob = 34.dp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Btn(if (isMapTarget) "●" else "→", isMapTarget, Modifier.width(24.dp).height(18.dp), col) {
+                                    ui.modBind = if (isMapTarget) -1 else srcId
+                                }
+                                Btn("✎", false, Modifier.width(22.dp).height(18.dp)) {
+                                    renameIdx = m; renameTxt = t.macroNames.getOrElse(m) { "Macro ${m + 1}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1449,6 +1522,8 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            RackMacrosCard(ui, t)
+            AudioChainConnector(level = trkLv)
             if (t.isInst) {
                 if (t.instType < 0) {
                     DropDeviceZone("Drop Instrument Here", L("Выберите синтезатор или сэмплер для этой MIDI-дорожки.", "Pick a synthesizer or sampler for this MIDI track."), Pal.orange, listOf(L("+ Выбрать инструмент…", "+ Select Instrument…")) + Names.inst, { ui.setInstType(t, it) })

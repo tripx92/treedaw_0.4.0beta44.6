@@ -138,9 +138,9 @@ class TrackUi(val id: Int) {
     var name by mutableStateOf("Track")
     var color by mutableIntStateOf(0)
     var folded by mutableStateOf(false)
-    val macroNames = androidx.compose.runtime.mutableStateListOf("Macro 1", "Macro 2", "Macro 3", "Macro 4")   // имена макро-ручек M1..M4 (хранятся в сессии)
-    val macroSnaps = androidx.compose.runtime.mutableStateListOf<FloatArray?>(null, null, null, null, null, null, null, null)   // Macro Variations: 8 снимков значений M1..M4
-    var cfg by mutableStateOf(FloatArray(720))
+    val macroNames = androidx.compose.runtime.mutableStateListOf("Macro 1", "Macro 2", "Macro 3", "Macro 4", "Macro 5", "Macro 6", "Macro 7", "Macro 8")   // имена макро-ручек Macro 1..8
+    val macroSnaps = androidx.compose.runtime.mutableStateListOf<FloatArray?>(null, null, null, null, null, null, null, null)   // Macro Variations: 8 снимков значений
+    var cfg by mutableStateOf(FloatArray(820))
     val clips = Array(Native.MAX_SCENES) { ClipUi() }
     var playing by mutableIntStateOf(-1)
     var queued by mutableIntStateOf(-1)
@@ -314,14 +314,14 @@ class UiState(val ctx: Context) {
     }
 
     // ---------------- синхронизация с движком
-    fun refreshTrack(t: TrackUi) { val a = FloatArray(720); if (Native.trackCfg(t.id, a)) t.cfg = a }
+    fun refreshTrack(t: TrackUi) { val a = FloatArray(820); if (Native.trackCfg(t.id, a)) t.cfg = a }
     fun refreshClips() { for (t in tracks) for (s in 0 until sceneCount) { val a = FloatArray(32); if (Native.getClipInfo(t.id, s, a)) { if (t.clips[s].info[0] != a[0] || !t.clips[s].info.contentEquals(a)) t.clips[s].info = a } } }
     fun syncAll(first: Boolean = false) {
         val pc = FloatArray(64); Native.projectCfg(pc); project = pc; bpm = pc[0]; metro = pc[18] > 0.5f
         if (first) sceneCount = max(5, pc[17].toInt())
         val demoNames = listOf("Drums", "Bass", "Lead", "Pad", "Arp", "Riser")
         for (id in 0 until Native.MAX_TRACKS) {
-            val a = FloatArray(720)
+            val a = FloatArray(820)
             if (!Native.trackCfg(id, a) || a[0] < 0.5f) { tracks.removeAll { it.id == id }; continue }
             var t = track(id)
             if (t == null) {
@@ -459,14 +459,26 @@ class UiState(val ctx: Context) {
     fun bypassFx(t: TrackUi, slot: Int, on: Boolean) { Native.c(Native.OP_FX_BYPASS, t.id, slot, if (on) 0 else 1); t.cfg = t.cfg.copyOf().also { it[fxOnIdx(slot)] = if (on) 1f else 0f } }
     fun setMod(t: TrackUi, slot: Int, param: Int, v: Float) {
         Native.c(Native.OP_MOD_SET, t.id, slot, param, v)
+        if (slot in 4..11) {
+            if (param == 4) t.cfg = t.cfg.copyOf().also { it[720 + (slot - 4)] = v }
+            return
+        }
         val i = when (param) { 0 -> 0; 1 -> 1; 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 + (param - 10) }
         t.cfg = t.cfg.copyOf().also { it[80 + slot * 13 + i] = v }
     }
-    fun setRoute(t: TrackUi, r: Int, src: Int, tgt: Int, slot: Int, param: Int, amount: Float) {
-        Native.c(Native.OP_ROUTE_SET, t.id, r, src or (tgt shl 2) or (slot shl 5) or (param shl 7), amount)
-        t.cfg = t.cfg.copyOf().also { val q = 132 + r * 5; it[q] = src.toFloat(); it[q + 1] = tgt.toFloat(); it[q + 2] = slot.toFloat(); it[q + 3] = param.toFloat(); it[q + 4] = amount }
+    fun setMacro(t: TrackUi, idx: Int, v: Float) {
+        if (idx !in 0..7) return
+        val vv = v.coerceIn(0f, 1f)
+        Native.c(Native.OP_MOD_SET, t.id, 4 + idx, 0, 4f)
+        Native.c(Native.OP_MOD_SET, t.id, 4 + idx, 4, vv)
+        t.cfg = t.cfg.copyOf().also { it[720 + idx] = vv }
     }
-    fun clearRoute(t: TrackUi, r: Int) { Native.c(Native.OP_ROUTE_CLEAR, t.id, r); t.cfg = t.cfg.copyOf().also { val q = 132 + r * 5; for (k in 0..4) it[q + k] = 0f } }
+    fun routeBase(r: Int): Int = if (r < 8) 132 + r * 5 else 728 + (r - 8) * 5
+    fun setRoute(t: TrackUi, r: Int, src: Int, tgt: Int, slot: Int, param: Int, amount: Float) {
+        Native.c(Native.OP_ROUTE_SET, t.id, r, src or (tgt shl 4) or (slot shl 7) or (param shl 12), amount)
+        t.cfg = t.cfg.copyOf().also { val q = routeBase(r); it[q] = src.toFloat(); it[q + 1] = tgt.toFloat(); it[q + 2] = slot.toFloat(); it[q + 3] = param.toFloat(); it[q + 4] = amount }
+    }
+    fun clearRoute(t: TrackUi, r: Int) { Native.c(Native.OP_ROUTE_CLEAR, t.id, r); t.cfg = t.cfg.copyOf().also { val q = routeBase(r); for (k in 0..4) it[q + k] = 0f } }
     fun setRet(r: Int, p: Int, v: Float) { Native.c(Native.OP_RET_SET, r, p, 0, v); project = project.copyOf().also { it[if (p == 0) 2 + r else 4 + r * 3 + (p - 1)] = v } }
     fun setMaster(p: Int, v: Float) {
         if (p == 0) CaptureAuto.record(this, -1, 5, v)
@@ -483,7 +495,7 @@ class UiState(val ctx: Context) {
         if (type == 1) Native.setInstrument(id, 0)
         val t = TrackUi(id); t.color = tracks.size + 1
         t.name = when (type) { 2 -> "Group ${id + 1}"; 1 -> "${id + 1} MIDI"; else -> "${id + 1} Audio" }
-        val a = FloatArray(720); a[0] = 1f; a[1] = type.toFloat(); a[2] = parent.toFloat(); a[3] = 0.85f; a[7] = 1f; a[9] = 1f; a[11] = 1f; a[16] = if (type == 1) 0f else -1f
+        val a = FloatArray(820); a[0] = 1f; a[1] = type.toFloat(); a[2] = parent.toFloat(); a[3] = 0.85f; a[7] = 1f; a[9] = 1f; a[11] = 1f; a[16] = if (type == 1) 0f else -1f
         for (i in 17..20) a[i] = -1f; for (i in 21..24) a[i] = 1f; a[13] = 0.6f; a[14] = 0.2f
         t.cfg = a; tracks.add(t)
         scope.launch { delay(120); refreshTrack(t) }

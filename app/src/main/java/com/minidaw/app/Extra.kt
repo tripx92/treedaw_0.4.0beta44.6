@@ -204,7 +204,8 @@ fun UiState.sessionToJson(): String {
         }
         o.put("fx", fxa); o.put("strip", JSONArray().apply { for (q in 12..15) put(c[q].toDouble()) })
         o.put("mods", JSONArray().apply { for (s in 0 until 4) put(JSONArray().apply { for (q in 0 until 13) put(c[80 + s * 13 + q].toDouble()) }) })
-        o.put("routes", JSONArray().apply { for (r in 0 until 8) put(JSONArray().apply { for (q in 0 until 5) put(c[132 + r * 5 + q].toDouble()) }) })
+        o.put("macros", JSONArray().apply { for (m in 0 until 8) put(c[720 + m].toDouble()) })
+        o.put("routes", JSONArray().apply { for (r in 0 until 24) { val rb = routeBase(r); put(JSONArray().apply { for (q in 0 until 5) put(c[rb + q].toDouble()) }) } })
         val clips = JSONArray()
         for (s in 0 until sceneCount) {
             val k = t.clips[s]; if (k.empty) continue; val i = k.info
@@ -313,7 +314,9 @@ fun UiState.loadSessionJson(text: String) {
             o.optJSONArray("strip")?.let { sa -> if (sa.length() >= 4) { setTrack(t, Native.T_STRIP, sa.optDouble(0).toFloat()); setTrack(t, Native.T_CUT, sa.optDouble(1).toFloat()); setTrack(t, Native.T_RES, sa.optDouble(2).toFloat()); setTrack(t, Native.T_DRIVE, sa.optDouble(3).toFloat()) } }
             o.optJSONArray("mods")?.let { ma -> for (sl in 0 until minOf(4, ma.length())) { val m = ma.optJSONArray(sl) ?: continue; if (m.length() < 13) continue
                 for (q in 0 until 5) setMod(t, sl, q, m.optDouble(q).toFloat()); for (q in 5 until 13) setMod(t, sl, 10 + (q - 5), m.optDouble(q).toFloat()) } }
-            o.optJSONArray("routes")?.let { ra -> for (r in 0 until minOf(8, ra.length())) { val q = ra.optJSONArray(r) ?: continue; if (q.length() >= 5 && q.optDouble(1) > 0.5) setRoute(t, r, q.optInt(0), q.optInt(1), q.optInt(2), q.optInt(3), q.optDouble(4).toFloat()) } }
+            o.optJSONArray("routes")?.let { ra -> for (r in 0 until minOf(24, ra.length())) { val q = ra.optJSONArray(r) ?: continue; if (q.length() >= 5 && q.optDouble(1) > 0.5) setRoute(t, r, q.optInt(0), q.optInt(1), q.optInt(2), q.optInt(3), q.optDouble(4).toFloat()) } }
+            o.optJSONArray("macros")?.let { ma -> for (m in 0 until minOf(8, ma.length())) setMacro(t, m, ma.optDouble(m, 0.0).toFloat()) }
+            o.optJSONArray("macroNames")?.let { na -> for (m in 0 until minOf(8, na.length())) { val nm = na.optString(m); if (nm.isNotEmpty()) t.macroNames[m] = nm } }
             val ipArr = o.optJSONArray("instP")
             if (ipArr != null && type == 1) { for (q in 0 until minOf(16, ipArr.length())) setInst(t, q, ipArr.optDouble(q).toFloat()) }
             o.optJSONArray("wtExt")?.takeIf { type == 1 && t.instType == 7 }?.let { wa ->
