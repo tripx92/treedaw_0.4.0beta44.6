@@ -104,7 +104,9 @@ fun ClipToolbar(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
 @Composable
 private fun Plate(name: String, text: String, enabled: Boolean, color: Color, onTap: () -> Unit, onStep: (Float) -> Unit) {
     val step by rememberUpdatedState(onStep)
-    Column(Modifier.width(78.dp).height(36.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2).border(0.5.dp, if (enabled) color else Pal.line, RoundedCornerShape(3.dp))
+    val bgCol = if (Pal.live) Color(0xFF2B2F36) else Pal.panel2
+    val valCol = if (!enabled) Pal.dim else if (Pal.live) Color(0xFFF4F6F8) else Pal.text
+    Column(Modifier.width(78.dp).height(36.dp).clip(RoundedCornerShape(3.dp)).background(bgCol).border(1.dp, if (enabled) color else Pal.line, RoundedCornerShape(3.dp))
         .pointerInput(enabled) {
             if (!enabled) return@pointerInput
             var acc = 0f; val px = 14.dp.toPx()
@@ -116,7 +118,7 @@ private fun Plate(name: String, text: String, enabled: Boolean, color: Color, on
         .pointerInput(enabled) { if (enabled) detectTapGestures { onTap() } },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(name, color = if (enabled) color else Pal.dim, fontSize = 9.sp)
-        Text(text, color = if (enabled) Pal.text else Pal.dim, fontSize = 13.sp)
+        Text(text, color = valCol, fontSize = 13.sp)
     }
 }
 

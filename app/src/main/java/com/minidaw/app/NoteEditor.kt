@@ -260,10 +260,26 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
             }
         }
         if (toolsOpen && !readOnly) MidiToolsPanel(ui, sel.isNotEmpty(), { a, b, c, d -> runTool(a, b, c, d) })
-        // ---- линейка: бары, скобка петли, флажки S / E / L
+        // ---- линейка: бары, скобка петли, флажки Start / End + контекстное меню правого клика Ableton Live 11
+        var rulerMenuOpen by remember(t.id, s) { mutableStateOf(false) }
+        var rulerMenuBeat by remember(t.id, s) { mutableFloatStateOf(0f) }
         Row(Modifier.fillMaxWidth().height(44.dp)) {
             Spacer(Modifier.width(34.dp))
-            Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.panel).pointerInput(notes, readOnly) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Canvas(Modifier.fillMaxSize().background(Pal.panel)
+                .mouseButtons(
+                    onSecondary = { o ->
+                        if (!readOnly) {
+                            rulerMenuBeat = max(0f, v.snap(v.beatAt(o.x))).coerceIn(0f, len)
+                            rulerMenuOpen = true
+                        }
+                    },
+                    onWheel = { dy, pos ->
+                        val d = v.dens; val old = v.bw; val nb = (old * (if (dy < 0f) 1.16f else 1f / 1.16f)).coerceIn(6f * d, 320f * d)
+                        val beat = (pos.x + v.sx) / old; v.bw = nb; v.sx = beat * nb - pos.x; v.clamp(); true
+                    }
+                )
+                .pointerInput(notes, readOnly) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false); val d = v.dens
                     val sB = if (v.ps >= 0f) v.ps else v.startB; val eB = if (v.pe >= 0f) v.pe else v.len
@@ -363,6 +379,36 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 flag(fx(sB), 25f * d, Pal.orange, "▶", true); flag(fx(eB), 25f * d, Pal.red, "◀", false)
                 if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = fx(pr * len); drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
             }
+            androidx.compose.material3.DropdownMenu(expanded = rulerMenuOpen, onDismissRequest = { rulerMenuOpen = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Set 1.1.1 Here (${bbsText(rulerMenuBeat)})", "Set 1.1.1 Here (${bbsText(rulerMenuBeat)})"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false
+                    if (rulerMenuBeat > 0.01f) {
+                        for (i in notes.indices) { val n = notes[i]; notes[i] = floatArrayOf(max(0f, n[0] - rulerMenuBeat), n[1], n[2], n[3]) }
+                        notes.removeAll { it[0] < 0f }
+                        val nl = max(0.25f, len - rulerMenuBeat)
+                        ui.setClipLen(t, s, nl); ui.setClip(t, s, Native.C_START, 0f); ui.setClip(t, s, Native.C_LSTART, 0f); commit()
+                    }
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Старт клипа здесь (${bbsText(rulerMenuBeat)})", "Start Clip Here (${bbsText(rulerMenuBeat)})"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; ui.setClip(t, s, Native.C_START, rulerMenuBeat.coerceIn(0f, max(0f, leB0 - 0.25f)))
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Запустить отсюда", "Play From Here"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; ui.setClip(t, s, Native.C_START, rulerMenuBeat.coerceIn(0f, max(0f, leB0 - 0.25f))); Native.c(Native.OP_LAUNCH, t.id, s, 0)
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Начало петли здесь (Loop Start)", "Set Loop Start Here"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; ui.setClip(t, s, Native.C_LSTART, rulerMenuBeat.coerceIn(0f, max(0f, leB0 - 0.25f)))
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Конец петли здесь (Loop End)", "Set Loop End Here"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; val v2 = rulerMenuBeat.coerceIn(lsB + 0.25f, len); ui.setClip(t, s, Native.C_LEND, if (v2 >= len - 1e-4f) 0f else v2)
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Квантизировать все (Quantize)", "Quantize All Notes"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; for (i in notes.indices) { val n = notes[i]; notes[i] = floatArrayOf(max(0f, v.snap(n[0])), max(grid, v.snap(n[1])), n[2], n[3]) }; commit()
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Обрезать клип (Crop)", "Crop Clip"), fontSize = 12.sp) }, onClick = {
+                    rulerMenuOpen = false; ui.cropClip(t, s)
+                })
+            }
+            }
         }
         // ---- клавиши + сетка нот
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -387,11 +433,12 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 .mouseButtons(
                     onSecondary = { o -> if (!readOnly) { val i = hit(o.x, o.y); if (i >= 0) { notes.removeAt(i); sel.clear(); commit() } } },   // ПКМ по ноте: удалить
                     onWheel = { dy, pos ->
-                        if (MouseMods.ctrl) {   // Ctrl + колесо: зум по времени вокруг курсора
-                            val d = v.dens; val old = v.bw; val nb = (old * (if (dy < 0f) 1.12f else 1f / 1.12f)).coerceIn(6f * d, 320f * d)
+                        if (MouseMods.ctrl) { v.sy += dy * v.rh * 6f; v.clamp() }
+                        else if (MouseMods.shift) { v.sx += dy * v.bw * 1.5f; v.clamp() }
+                        else {   // колесо мыши по умолчанию: плавный зум по времени вокруг курсора (единая основа с Audio Clip)
+                            val d = v.dens; val old = v.bw; val nb = (old * (if (dy < 0f) 1.16f else 1f / 1.16f)).coerceIn(6f * d, 320f * d)
                             val beat = (pos.x + v.sx) / old; v.bw = nb; v.sx = beat * nb - pos.x; v.clamp()
-                        } else if (MouseMods.shift) { v.sx += dy * v.bw * 2f; v.clamp() }   // Shift + колесо: влево / вправо
-                        else { v.sy += dy * v.rh * 12f; v.clamp() }                          // колесо: вверх / вниз на октаву (12 строк)
+                        }
                         true
                     },
                     hover = { o, _ -> val i = hit(o.x, o.y)

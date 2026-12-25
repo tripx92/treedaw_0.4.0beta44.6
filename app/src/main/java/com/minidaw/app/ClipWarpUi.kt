@@ -66,7 +66,7 @@ fun ClipWarpView(ui: UiState) {
             }
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
-        ClipToolbar(ui, t, s, clip)
+        if (clip.type == 1) ClipToolbar(ui, t, s, clip)
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,8 +185,38 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         Text("×${if (zoom < 10f) String.format(java.util.Locale.US, "%.1f", zoom) else zoom.roundToInt().toString()}", color = Pal.text, fontSize = 10.sp, modifier = Modifier.width(36.dp))
         Text(L("щипок двумя пальцами — масштаб • тянуть по волне — прокрутка • тап — курсор / маркер", "pinch = zoom • drag = scroll • tap = cursor / marker"), color = Pal.dim, fontSize = 9.sp, modifier = Modifier.weight(1f))
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(190.dp).background(Pal.panel)) {
-        Canvas(Modifier.fillMaxSize().pointerInput(t.id, s) {
+    var ctxMenuOpen by remember(t.id, s) { mutableStateOf(false) }
+    var ctxBeat by remember(t.id, s) { mutableFloatStateOf(0f) }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(196.dp).background(Pal.panel)) {
+        val boxW = maxWidth
+        Canvas(Modifier.fillMaxSize()
+            .mouseButtons(
+                onSecondary = { o ->
+                    val W = with(dens) { boxW.toPx() }.coerceAtLeast(1f)
+                    val ppbNow = W / (len / zoom)
+                    val rawB = vs + o.x / ppbNow
+                    val st = if (ClipGrid.snap) { val g = if (ClipGrid.idx != 0) ClipGrid.step() else min(gridStep(ppbNow), 0.25f); Math.round(rawB / g) * g } else rawB
+                    ctxBeat = st.coerceIn(0f, len)
+                    cursor = ctxBeat
+                    ctxMenuOpen = true
+                },
+                onWheel = { dy, pos ->
+                    val W = with(dens) { boxW.toPx() }.coerceAtLeast(1f)
+                    val oldPpb = W / (len / zoom)
+                    if (MouseMods.shift) {
+                        vs += dy * 0.5f; clampView()
+                    } else {
+                        val anchor = vs + pos.x / oldPpb
+                        val zf = if (dy < 0f) 1.18f else 1f / 1.18f
+                        zoom = (zoom * zf).coerceIn(1f, 128f)
+                        val newPpb = W / (len / zoom)
+                        vs = anchor - pos.x / newPpb
+                        clampView()
+                    }
+                    true
+                }
+            )
+            .pointerInput(t.id, s) {
             val slop = viewConfiguration.touchSlop; val longMs = viewConfiguration.longPressTimeoutMillis
             awaitEachGesture {
                 val c0 = ctx
@@ -416,20 +446,47 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 drawLine(Pal.orange, Offset(sx, top / 2f), Offset(sx, H - 6f), 3f)
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(sx, fy); lineTo(sx + hitPx * 0.6f, fy + fh / 2f); lineTo(sx, fy + fh); close() }, Pal.orange)
             }
-            val ex = xOf(len); if (ex < W + hitPx) {   // End: треугольный флажок ◀
+            val ex = xOf(len); if (ex < W + hitPx) {   // End: треугольный флажок ◀ без наложения на цифры тактов
                 val fw = hitPx * 0.6f; val fh = top / 2f - 4f; val fy = top / 2f + 2f
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(ex, fy); lineTo(ex - fw, fy + fh / 2f); lineTo(ex, fy + fh); close() }, Pal.red)
                 drawLine(Pal.red, Offset(ex - 1.5f, top / 2f), Offset(ex - 1.5f, H - 6f), 3f)
-                val ratio = if (clip.type == 1 && srcBeats > 0.01f) len / srcBeats else 1f
-                val tag = if (clip.type == 1 && abs(ratio - 1f) > 0.01f) "${fmtBeat(len)} ×${String.format(java.util.Locale.US, "%.2f", ratio)}" else fmtBeat(len)
-                labelPaint.color = android.graphics.Color.argb(235, 20, 20, 20)
-                drawContext.canvas.nativeCanvas.drawText(tag, max(4f, ex - fw - 56f), top + 14f, labelPaint)
             }
             val pr = if (t.playing == s) ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4] else -1f
             if (pr >= 0f) { val x = xOf(pr * len); if (x in 0f..W) drawLine(Pal.red, Offset(x, top), Offset(x, H - 6f), 2f) }
             // мини-карта: какая часть клипа сейчас в окне
             drawRect(Pal.dim.copy(alpha = 0.25f), Offset(0f, H - 5f), androidx.compose.ui.geometry.Size(W, 5f))
             drawRect(Pal.orange.copy(alpha = 0.8f), Offset(vs / len * W, H - 5f), androidx.compose.ui.geometry.Size(W / zoom, 5f))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = ctxMenuOpen, onDismissRequest = { ctxMenuOpen = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Set 1.1.1 Here (${fmtBeat(ctxBeat)})", "Set 1.1.1 Here (${fmtBeat(ctxBeat)})"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false
+                if (ctxBeat > 0.01f) { ui.trimStartAt(t, s, ctxBeat); ui.setClip(t, s, Native.C_START, 0f); ui.setClip(t, s, Native.C_LSTART, 0f) }
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Старт клипа здесь (${fmtBeat(ctxBeat)})", "Start Clip Here (${fmtBeat(ctxBeat)})"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false; ui.setClip(t, s, Native.C_START, ctxBeat.coerceIn(0f, max(0f, leB - 0.25f)))
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Запустить отсюда", "Play From Here"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false; ui.setClip(t, s, Native.C_START, ctxBeat.coerceIn(0f, max(0f, leB - 0.25f))); Native.c(Native.OP_LAUNCH, t.id, s, 0)
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Начало петли здесь (Loop Start)", "Set Loop Start Here"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false; ui.setClip(t, s, Native.C_LSTART, ctxBeat.coerceIn(0f, max(0f, leB - 0.25f)))
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Конец петли здесь (Loop End)", "Set Loop End Here"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false; val v = ctxBeat.coerceIn(lsB + 0.25f, len); ui.setClip(t, s, Native.C_LEND, if (v >= len - 1e-4f) 0f else v)
+            })
+            if (clip.type == 1) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text(L("Добавить Warp-маркер", "Insert Warp Marker"), fontSize = 12.sp) }, onClick = {
+                    ctxMenuOpen = false; ClipGrid.warpEdit = true; addMarkerAt(ctxBeat)
+                })
+                if (sel in clip.markers.indices) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(L("Удалить выбранный маркер", "Delete Selected Marker"), fontSize = 12.sp, color = Pal.red) }, onClick = {
+                        ctxMenuOpen = false; val i = sel; if (i in clip.markers.indices) { clip.markers.removeAt(i); sel = -1; ui.pushMarkers(t, s) }
+                    })
+                }
+            }
+            androidx.compose.material3.DropdownMenuItem(text = { Text(L("Обрезать клип (Crop)", "Crop Clip"), fontSize = 12.sp) }, onClick = {
+                ctxMenuOpen = false; ui.cropClip(t, s)
+            })
         }
     }
     // Единая компактная полоса инструментов маркеров и обрезки под волной
@@ -453,11 +510,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         Btn("Del", false, Modifier.width(34.dp).height(24.dp), Pal.red) { val i = sel; if (i in clip.markers.indices) { clip.markers.removeAt(i); sel = -1; ui.pushMarkers(t, s) } }
         Btn("Reset", false, Modifier.width(44.dp).height(24.dp), Pal.red) { clip.markers.clear(); sel = -1; ui.pushMarkers(t, s) }
         Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
-        Btn(L("◀ Старт", "◀ Start"), false, Modifier.width(56.dp).height(24.dp), Pal.green) { if (cursor >= 0f) { ui.trimStartAt(t, s, cursor); cursor = -1f } else ui.message = L("Кликните по волне для курсора", "Click waveform to place cursor") }
-        Btn(L("Конец ▶", "End ▶"), false, Modifier.width(56.dp).height(24.dp), Pal.red) { if (cursor >= 0f) { ui.trimEndAt(t, s, cursor); cursor = -1f } else ui.message = L("Кликните по волне для курсора", "Click waveform to place cursor") }
-        if (clip.type == 1) Btn(L("Петля", "Loop"), loopSt >= 0f && loopSt > 0.001f, Modifier.width(46.dp).height(24.dp), Pal.blue) {
-            if (cursor >= 0f && cursor <= len - 0.25f) { ui.setClip(t, s, Native.C_LSTART, cursor); cursor = -1f } else if (cursor < 0f) ui.setClip(t, s, Native.C_LSTART, 0f)
-        }
+        Btn("Set 1.1.1", false, Modifier.width(60.dp).height(24.dp), Pal.orange) { if (cursor > 0.01f) { ui.trimStartAt(t, s, cursor); ui.setClip(t, s, Native.C_START, 0f); cursor = -1f } else ui.message = L("Поставьте курсор на волну", "Click waveform to place cursor") }
         Btn("÷2", false, Modifier.width(28.dp).height(24.dp), Pal.orange) { ui.scaleClipLen(t, s, 0.5f) }
         Btn("×2", false, Modifier.width(28.dp).height(24.dp), Pal.orange) { ui.scaleClipLen(t, s, 2f) }
         Btn("Re-detect", false, Modifier.width(64.dp).height(24.dp)) { Native.detectTransients(t.id, s, 0.5f); ui.message = L("Транзиенты пересчитаны", "Transients re-detected") }
