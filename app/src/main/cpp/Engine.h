@@ -20,7 +20,7 @@
 
 namespace mdaw {
 
-constexpr int MAX_TRACKS = 128, MAX_SCENES = 128, CHUNK = 64, FX_SLOTS = 32, MOD_SLOTS = 4, MOD_ROUTES = 8;
+constexpr int MAX_TRACKS = 128, MAX_SCENES = 128, CHUNK = 64, FX_SLOTS = 32, MOD_SLOTS = 12, MOD_ROUTES = 24;
 constexpr int MAX_NOTES = 512, SNAP_HDR = 16, SNAP_TRK = 9, SNAP_SIZE = SNAP_HDR + MAX_TRACKS * SNAP_TRK;
 constexpr int REC_SECONDS = 32;
 constexpr int IDLE_CHUNKS = 8 * 48000 / 64;  // ~8 с хвоста эффектов, затем дорожка спит
@@ -116,7 +116,7 @@ struct Track {
     bool active = true, solo = false, arm = false; uint8_t xf = 1, monitor = 1, stripType = 0;
     float stripCut = 0.6f, stripRes = 0.2f, stripDrive = 0.f;
     Instrument* inst = nullptr; Effect* fx[FX_SLOTS] = {};
-    bool fxOn[FX_SLOTS] = {}; Track() { for (int i = 0; i < FX_SLOTS; i++) fxOn[i] = true; }
+    bool fxOn[FX_SLOTS] = {}; Track() { for (int i = 0; i < FX_SLOTS; i++) fxOn[i] = true; for (int m = 4; m < MOD_SLOTS; m++) { mod[m].type = 4; mod[m].value = 0.f; } }
     ModSlot mod[MOD_SLOTS]; Route route[MOD_ROUTES]; bool hadMods = false;
     SampleData* recBuf = nullptr;
     float mVol = 0, mPan = 0, mSA = 0, mSB = 0, mCut = 0;

@@ -225,12 +225,12 @@ void Engine::updateMods(int t, int n) {
     for (auto* f : T.fx) if (f) for (int i = 0; i < 8; i++) f->m[i] = 0.f;
     if (T.inst) for (int i = 0; i < 16; i++) T.inst->m[i] = 0.f;
     for (int r = 0; r < MOD_ROUTES; r++) {
-        const Route& ro = T.route[r]; if (!ro.tgt) continue;
-        float v = T.mod[ro.src & 3].out * ro.amount;
+        const Route& ro = T.route[r]; if (!ro.tgt || ro.src >= MOD_SLOTS) continue;
+        float v = T.mod[ro.src].out * ro.amount;
         switch (ro.tgt) {
             case 1: T.mVol += v; break; case 2: T.mPan += v; break; case 3: T.mSA += v; break; case 4: T.mSB += v; break;
             case 5: T.mCut += v; break;
-            case 6: if (T.fx[ro.slot & 3]) T.fx[ro.slot & 3]->m[ro.param & 7] += v; break;
+            case 6: if (T.fx[ro.slot & 31]) T.fx[ro.slot & 31]->m[ro.param & 7] += v; break;
             case 7: if (T.inst) T.inst->m[ro.param & 15] += v; break;
         }
     }

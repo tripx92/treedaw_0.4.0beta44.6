@@ -299,7 +299,7 @@ void Engine::applyCmd(const Cmd& c) {
         case OP_ROUTE_SET: {
             if (!okT(c.a) || c.b < 0 || c.b >= MOD_ROUTES) break;
             Route& r = trk[c.a].route[c.b];
-            r.src = c.c & 3; r.tgt = (c.c >> 2) & 7; r.slot = (c.c >> 5) & 3; r.param = (c.c >> 7) & 15; r.amount = c.f1;
+            r.src = c.c & 15; r.tgt = (c.c >> 4) & 7; r.slot = (c.c >> 7) & 31; r.param = (c.c >> 12) & 15; r.amount = c.f1;
             trk[c.a].hadMods = true;
             break;
         }
@@ -954,7 +954,7 @@ bool Engine::getClipInfo(int t, int s, float* o) {
 
 
 bool Engine::getTrackCfg(int t, float* o) {
-    for (int i = 0; i < 720; i++) o[i] = 0.f;
+    for (int i = 0; i < 820; i++) o[i] = 0.f;
     if (t < 0 || t >= MAX_TRACKS) return false;
     const Track& T = trk[t];
     o[0] = T.exists ? 1.f : 0.f; o[1] = T.type; o[2] = (float)T.parent; o[3] = T.vol; o[4] = T.pan; o[5] = T.sendA; o[6] = T.sendB;
@@ -974,11 +974,13 @@ bool Engine::getTrackCfg(int t, float* o) {
             o[488 + d * 8 + i] = T.fx[s]->x[i];
         }
     }
-    for (int s = 0; s < MOD_SLOTS; s++) {
+    for (int s = 0; s < 4; s++) {
         const ModSlot& m = T.mod[s]; float* q = o + 80 + s * 13;
         q[0] = m.type; q[1] = m.rate; q[2] = m.shape; q[3] = m.sync; q[4] = m.value; for (int i = 0; i < 8; i++) q[5 + i] = m.steps[i];
     }
-    for (int r = 0; r < MOD_ROUTES; r++) { const Route& ro = T.route[r]; float* q = o + 132 + r * 5; q[0] = ro.src; q[1] = ro.tgt; q[2] = ro.slot; q[3] = ro.param; q[4] = ro.amount; }
+    for (int m = 0; m < 8; m++) o[720 + m] = T.mod[4 + m].value;
+    for (int r = 0; r < 8; r++) { const Route& ro = T.route[r]; float* q = o + 132 + r * 5; q[0] = ro.src; q[1] = ro.tgt; q[2] = ro.slot; q[3] = ro.param; q[4] = ro.amount; }
+    for (int r = 8; r < MOD_ROUTES; r++) { const Route& ro = T.route[r]; float* q = o + 728 + (r - 8) * 5; q[0] = ro.src; q[1] = ro.tgt; q[2] = ro.slot; q[3] = ro.param; q[4] = ro.amount; }
     return true;
 }
 
