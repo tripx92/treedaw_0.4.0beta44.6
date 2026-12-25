@@ -516,13 +516,44 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
         Box(Modifier.fillMaxWidth().height(28.dp).padding(bottom = 1.dp).background(Pal.master).pointerInput(Unit) { detectTapGestures(onTap = { ui.openBus(2) }, onDoubleTap = { ui.openBus(2) }) }, contentAlignment = Alignment.CenterStart) { Text(" Master", fontSize = 11.sp, color = Color.Black) }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vs)) {
             Column {
+                var colorMenuScene by remember { mutableIntStateOf(-1) }
                 for (s in 0 until ui.sceneCount) {
-                    Row(Modifier.fillMaxWidth().height(ROW_H).padding(bottom = 1.dp)) {
-                        Box(Modifier.width(26.dp).fillMaxHeight().background(Pal.panel2).pointerInput(s) { detectTapGestures(onTap = { ui.launchScene(s) }) }, contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.size(12.dp)) { drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height); close() }, Pal.text) }
+                    val scColIdx = ui.sceneColors.getOrElse(s) { -1 }
+                    val hasCol = scColIdx >= 0
+                    val rowBg = if (hasCol) Pal.trackColor(scColIdx).copy(alpha = if (ui.selScene == s) 0.95f else 0.72f) else if (ui.selScene == s) Pal.panel2 else Pal.panel
+                    val txtCol = if (hasCol) Color.Black else Pal.text
+                    Box {
+                        Row(Modifier.fillMaxWidth().height(ROW_H).padding(bottom = 1.dp)) {
+                            Box(Modifier.width(26.dp).fillMaxHeight().background(if (hasCol) Pal.trackColor(scColIdx) else Pal.panel2).pointerInput(s) { detectTapGestures(onTap = { ui.launchScene(s) }) }, contentAlignment = Alignment.Center) {
+                                Canvas(Modifier.size(12.dp)) { drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height); close() }, txtCol) }
+                            }
+                            Box(Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(rowBg)
+                                .pointerInput(s) {
+                                    detectTapGestures(
+                                        onTap = { ui.selScene = s; ui.showDetail = true; ui.detailTab = 3 },
+                                        onLongPress = { ui.selScene = s; colorMenuScene = s }
+                                    )
+                                }, contentAlignment = Alignment.CenterStart) {
+                                Text("${s + 1}" + (if (pc[20 + s] > 20f) "  ♩${pc[20 + s].toInt()}" else ""), fontSize = 10.sp, color = txtCol, modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                            }
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp).background(if (ui.selScene == s) Pal.panel2 else Pal.panel).clickable { ui.selScene = s; ui.showDetail = true; ui.detailTab = 3 }, contentAlignment = Alignment.CenterStart) {
-                            Text("${s + 1}" + (if (pc[20 + s] > 20f) "  ♩${pc[20 + s].toInt()}" else ""), fontSize = 10.sp, color = Pal.text, modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                        androidx.compose.material3.DropdownMenu(expanded = colorMenuScene == s, onDismissRequest = { colorMenuScene = -1 }) {
+                            Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(L("Цвет сцены ${s + 1}", "Scene ${s + 1} Color"), fontSize = 11.sp, color = Pal.dim)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.size(22.dp).background(Pal.panel2, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).border(1.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, -1); colorMenuScene = -1 }, contentAlignment = Alignment.Center) {
+                                        Text("×", fontSize = 11.sp, color = Pal.text)
+                                    }
+                                    for (ci in 0 until 5) {
+                                        Box(Modifier.size(22.dp).background(Pal.trackColor(ci), androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).border(if (scColIdx == ci) 2.dp else 0.dp, Color.White, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, ci); colorMenuScene = -1 })
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    for (ci in 5 until 10) {
+                                        Box(Modifier.size(22.dp).background(Pal.trackColor(ci), androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).border(if (scColIdx == ci) 2.dp else 0.dp, Color.White, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, ci); colorMenuScene = -1 })
+                                    }
+                                }
+                            }
                         }
                     }
                 }

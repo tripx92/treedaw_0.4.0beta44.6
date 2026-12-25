@@ -66,7 +66,7 @@ fun ClipWarpView(ui: UiState) {
             }
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
-        if (clip.type == 1) ClipToolbar(ui, t, s, clip)
+        ClipToolbar(ui, t, s, clip)
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -202,15 +202,15 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 val mi0 = if (inRuler || !ClipGrid.warpEdit) null else nearMarker(down.position.x)   // Warp-маркеры живут ниже линейки
                 val mi = if (mi0 != null && needsAnchor(clip.markers[mi0].first) && clip.markers.size < 16) { clip.markers.add(0, 0f to start); mi0 + 1 } else mi0
                 val inBrace = inRuler && down.position.y < c0.rulerPx / 2f
-                val xl = xOf(c0.ls); val xr = xOf(c0.le); val hh = with(dens) { 22.dp.toPx() }; val px = down.position.x   // зона захвата ручек скобки: 44 dp в ширину
+                val xl = xOf(c0.ls); val xr = xOf(c0.le); val xs = xOf(c0.start); val hh = with(dens) { 22.dp.toPx() }; val px = down.position.x
                 val mode = when {
                     mi != null -> 1
                     c0.isAudio && inBrace && abs(px - xl) <= hh && abs(px - xl) <= abs(px - xr) -> 4        // левый край скобки: Loop Start
                     c0.isAudio && inBrace && abs(px - xr) <= hh -> 5                                          // правый край: Loop End
-                    c0.isAudio && inBrace && px > xl && px < xr -> 6                                          // середина: двигает всю петлю
-                    inRuler && !inBrace && px in (xOf(0f) - with(dens) { 12.dp.toPx() })..(xOf(0f) + with(dens) { 32.dp.toPx() }) -> 2     // нижний ярус: Start
-                    inRuler && !inBrace && px in (xOf(c0.len) - with(dens) { 32.dp.toPx() })..(xOf(c0.len) + with(dens) { 12.dp.toPx() }) -> 3   // нижний ярус: End
-                    inRuler && !inBrace -> 7
+                    c0.isAudio && inBrace && px > xl && px < xr -> 6                                          // середина: двигает всю петлю (+ Start если привязан)
+                    inRuler && !inBrace && px in (xs - with(dens) { 14.dp.toPx() })..(xs + with(dens) { 30.dp.toPx() }) -> 2     // нижний ярус: флажок Start на реальной позиции
+                    inRuler && !inBrace && px in (xOf(c0.len) - with(dens) { 30.dp.toPx() })..(xOf(c0.len) + with(dens) { 14.dp.toPx() }) -> 3   // нижний ярус: End
+                    inRuler -> 7
                     else -> 0
                 }
                 val selAtDown = sel
@@ -240,6 +240,10 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                             tapT[0] = now; tapX[0] = pos.x
                             val ms = clip.markers.toList(); val ppb = ppbNow()
                             if (mode in 4..6) { if (dbl) { ui.setClip(t, s, Native.C_LOOP, if (clip.info[17] > 0.5f) 0f else 1f); tapT[0] = Long.MIN_VALUE / 2 } }   // двойной тап по скобке: Loop On/Off
+                            else if (mode == 7) {
+                                cursor = snapB(bOf(pos.x)).coerceIn(0f, cc.len)
+                                if (dbl) { ui.setClip(t, s, Native.C_START, cursor); ui.launchClip(t, s); tapT[0] = Long.MIN_VALUE / 2 }
+                            }
                             else if (mi != null) { if ((dbl || mi == selAtDown) && mi in clip.markers.indices) { clip.markers.removeAt(mi); sel = -1; ui.pushMarkers(t, s); tapT[0] = Long.MIN_VALUE / 2 } else sel = mi }   // повторный тап по жёлтому маркеру снимает фиксацию: он снова серый
                             else if (dbl) {
                                 val cb = snapB(bOf(pos.x)).coerceIn(0f, cc.len)
@@ -281,12 +285,14 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                                 val lo = mkLo(mi); val hi = max(lo, mkHi(mi)); val cb = snapB(bOf(ex))
                                 clip.markers[mi] = cb.coerceIn(lo, hi) to clip.markers[mi].second
                             }
-                            mode == 2 -> { val dx = (ex - down.position.x) / ppbDown; val v = Math.round((baseStart + dx) * 16f) / 16f; ui.setClip(t, s, Native.C_START, v.coerceIn(0f, max(0f, ctx.srcBeats - 0.25f))) }
+                            mode == 2 -> { val dx = (ex - down.position.x) / ppbDown; val v = snapB(baseStart + dx); ui.setClip(t, s, Native.C_START, v.coerceIn(0f, max(0f, ctx.le - 0.25f))) }
                             mode == 4 -> { val dx = (ex - down.position.x) / ppbDown; ui.setClip(t, s, Native.C_LSTART, snapB(baseLs + dx).coerceIn(0f, max(0f, baseLe - 0.25f))) }
                             mode == 5 -> { val dx = (ex - down.position.x) / ppbDown; val v = snapB(baseLe + dx).coerceIn(baseLs + 0.25f, ctx.len); ui.setClip(t, s, Native.C_LEND, if (v >= ctx.len - 1e-4f) 0f else v) }
-                            mode == 6 -> {   // перенос петли целиком с сохранением её длины
+                            mode == 6 -> {   // перенос петли целиком с синхронным сдвигом Start (как в Ableton Live 11)
                                 val dx = (ex - down.position.x) / ppbDown; val span = baseLe - baseLs
                                 val nl = snapB(baseLs + dx).coerceIn(0f, max(0f, ctx.len - span)); val ne = nl + span
+                                val dLoop = nl - baseLs
+                                if (abs(baseStart - baseLs) < 0.02f) ui.setClip(t, s, Native.C_START, (baseStart + dLoop).coerceIn(0f, max(0f, ne - 0.25f)))
                                 ui.setClip(t, s, Native.C_LSTART, nl); ui.setClip(t, s, Native.C_LEND, if (ne >= ctx.len - 1e-4f) 0f else ne)
                             }
                             mode == 3 -> {
@@ -299,7 +305,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                                 val dch = ch.positionChange()
                                 if (abs(dch.y) > 0.1f) {
                                     val anchor = vs + down.position.x / ppbNow()
-                                    val zf = kotlin.math.exp((dch.y / 90f).toDouble()).toFloat()
+                                    val zf = kotlin.math.exp((dch.y / 70f).toDouble()).toFloat()
                                     zoom = (zoom * zf).coerceIn(1f, 128f)
                                     vs = anchor - down.position.x / ppbNow()
                                 }
@@ -318,9 +324,9 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
             val vl = len / zoom; val ppb = W / vl
             val ms = clip.markers.toList().sortedBy { it.first }
             fun xOf(b: Float) = (b - vs) * ppb
-            // детализация волны: берём диапазон кадров, видимый в окне (с учётом Warp-маркеров)
-            val fa = (min(wmS(ms, start, vs), wmS(ms, start, vs + vl)) * srcFpb).toInt().coerceIn(0, frames - 1)
-            val fb = (max(wmS(ms, start, vs), wmS(ms, start, vs + vl)) * srcFpb).toInt().coerceIn(fa + 1, frames)
+            // детализация волны: берём диапазон кадров, видимый в окне (в единой шкале клипа 0..len)
+            val fa = (min(wmS(ms, 0f, vs), wmS(ms, 0f, vs + vl)) * srcFpb).toInt().coerceIn(0, frames - 1)
+            val fb = (max(wmS(ms, 0f, vs), wmS(ms, 0f, vs + vl)) * srcFpb).toInt().coerceIn(fa + 1, frames)
             val nb = min(4096, fb - fa).coerceAtLeast(1)
             val wave = FloatArray(nb * 2).also { Native.waveformRange(t.id, s, fa, fb, nb, it) }
             drawRect(Pal.panel2.copy(alpha = 0.55f), Offset(0f, 0f), androidx.compose.ui.geometry.Size(W, top))
@@ -347,10 +353,10 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
             // форма волны через Warp-маркеры
             var px = 0
             while (px < W.toInt()) {
-                val s0 = wmS(ms, start, vs + px / ppb) * srcFpb; val s1 = wmS(ms, start, vs + (px + 1) / ppb) * srcFpb
+                val s0 = wmS(ms, 0f, vs + px / ppb) * srcFpb; val s1 = wmS(ms, 0f, vs + (px + 1) / ppb) * srcFpb
                 val b0 = (((min(s0, s1) - fa) / (fb - fa).toFloat()) * nb).toInt().coerceIn(0, nb - 1); val b1 = (((max(s0, s1) - fa) / (fb - fa).toFloat()) * nb).toInt().coerceIn(b0, nb - 1)
                 val beatHere = vs + px / ppb
-                val silentIntro = ms.isNotEmpty() && beatHere < ms[0].first - 1e-4f && ms[0].second <= start + 1e-5f
+                val silentIntro = ms.isNotEmpty() && beatHere < ms[0].first - 1e-4f && ms[0].second <= 1e-5f
                 if (beatHere >= 0f && beatHere <= len && !silentIntro) {
                     var mn = 1f; var mx = -1f; for (b in b0..min(b1, b0 + 24)) { mn = min(mn, wave[b * 2]); mx = max(mx, wave[b * 2 + 1]) }
                     if (mx >= mn) drawLine(Color.Black, Offset(px.toFloat(), mid - mx * body / 2 * 0.95f), Offset(px.toFloat(), mid - mn * body / 2 * 0.95f - 1f), 1f)
@@ -359,7 +365,7 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
             }
             // серые метки транзиентов
             for (tb in trBeats) {
-                val cb = warpInv(ms, start, tb); if (cb < 0.001f || cb > len - 0.001f) continue
+                val cb = warpInv(ms, 0f, tb); if (cb < 0.001f || cb > len - 0.001f) continue
                 if (ms.any { abs(it.first - cb) < 0.02f }) continue
                 val xx = xOf(cb); if (xx < -8f || xx > W + 8f) continue
                 drawLine(GREY.copy(alpha = 0.55f), Offset(xx, top + 2f), Offset(xx, H - 6f), 1.5f)
@@ -374,17 +380,24 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 drawPath(tri, Pal.yellow)
                 if (i == sel) {
                     drawPath(tri, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f))
+                    val prevM = ms.getOrNull(i - 1)
+                    val segRatio = if (prevM != null && (m.first - prevM.first) > 1e-4f) (m.second - prevM.second) / (m.first - prevM.first) else if (m.first > 1e-4f) m.second / m.first else 1f
+                    val segBpm = srcBpm * segRatio
                     labelPaint.color = android.graphics.Color.YELLOW
-                    drawContext.canvas.nativeCanvas.drawText(fmtBeat(m.first), xx + 3f, top + th + 14f, labelPaint)
+                    drawContext.canvas.nativeCanvas.drawText("${fmtBeat(m.first)} (${String.format(java.util.Locale.US, "%.1f", segBpm)} BPM)", xx + 4f, top + th + 14f, labelPaint)
                 }
             }
-            // Loop Start: затемняем вступление до начала петли и рисуем голубой флажок
+            // Затемнение неактивных областей: до min(start, lsB) и после leB (как в Ableton Live 11)
+            val activeLeft = if (loopOn) min(start, lsB) else start
+            if (activeLeft > 0.001f) {
+                val ax = min(W, xOf(activeLeft)); val x0 = max(0f, xOf(0f))
+                if (ax > x0) drawRect(Color.Black.copy(alpha = 0.32f), Offset(x0, top), androidx.compose.ui.geometry.Size(ax - x0, body + 6f))
+            }
             if (loopSt >= 0f) {
                 val lx = xOf(loopSt)
-                if (loopSt > 0.001f) drawRect(Color.Black.copy(alpha = 0.28f), Offset(max(0f, xOf(0f)), top), androidx.compose.ui.geometry.Size((min(lx, W) - max(0f, xOf(0f))).coerceAtLeast(0f), body + 6f))
                 if (lx > -hitPx && lx < W + hitPx) drawLine(Pal.blue, Offset(lx, top * 0.5f), Offset(lx, H - 6f), 2f)
             }
-            if (clip.type == 1 && loopOn && leB < len - 1e-4f) { val rx = max(0f, xOf(leB)); val ex2 = min(W, xOf(len)); if (ex2 > rx) drawRect(Color.Black.copy(alpha = 0.28f), Offset(rx, top), androidx.compose.ui.geometry.Size(ex2 - rx, body + 6f)) }
+            if (clip.type == 1 && loopOn && leB < len - 1e-4f) { val rx = max(0f, xOf(leB)); val ex2 = min(W, xOf(len)); if (ex2 > rx) drawRect(Color.Black.copy(alpha = 0.32f), Offset(rx, top), androidx.compose.ui.geometry.Size(ex2 - rx, body + 6f)) }
             // Loop Brace (верхний ярус): сплошная полоса Loop Start..Loop End, ручки не уже 26 dp; серая, если Loop выключен
             if (clip.type == 1) {
                 val bx0 = xOf(lsB); val bx1 = xOf(leB); val by0 = 3f; val bh = top / 2f - 6f; val hw = max(hitPx * 0.5f, 26f)
@@ -395,13 +408,13 @@ private fun WaveEditor(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
                 drawLine(Color.Black.copy(alpha = 0.7f), Offset(bx0 + 4f, by0 + 3f), Offset(bx0 + 4f, by0 + bh - 3f), 2f)
                 drawLine(Color.Black.copy(alpha = 0.7f), Offset(bx1 - 4f, by0 + 3f), Offset(bx1 - 4f, by0 + bh - 3f), 2f)
             }
-            // курсор правки
-            if (cursor >= 0f) { val cx = xOf(cursor); if (cx in 0f..W) { drawLine(Color.White.copy(alpha = 0.9f), Offset(cx, 0f), Offset(cx, H - 6f), 2f); drawCircle(Color.White, 6f, Offset(cx, top + 8f)) } }
-            // флажки Start (слева) и End (справа), только если попадают в окно
-            val sx = xOf(0f); if (sx > -hitPx) {   // Start: треугольный флажок ▶ в нижнем ярусе линейки
+            // курсор правки (Insert Marker в духе Live 11)
+            if (cursor >= 0f) { val cx = xOf(cursor); if (cx in 0f..W) { drawLine(Color(0xFFFF5500), Offset(cx, 0f), Offset(cx, H - 6f), 2f); drawCircle(Color(0xFFFF5500), 5f, Offset(cx, top + 6f)) } }
+            // флажок Start на реальной позиции xOf(start) (оранжевый, как в Ableton Live 11) и End (справа)
+            val sx = xOf(start); if (sx > -hitPx && sx < W + hitPx) {
                 val fy = top / 2f + 2f; val fh = top / 2f - 4f
-                drawLine(Pal.green, Offset(sx, top / 2f), Offset(sx, H - 6f), 3f)
-                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(sx, fy); lineTo(sx + hitPx * 0.6f, fy + fh / 2f); lineTo(sx, fy + fh); close() }, Pal.green)
+                drawLine(Pal.orange, Offset(sx, top / 2f), Offset(sx, H - 6f), 3f)
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(sx, fy); lineTo(sx + hitPx * 0.6f, fy + fh / 2f); lineTo(sx, fy + fh); close() }, Pal.orange)
             }
             val ex = xOf(len); if (ex < W + hitPx) {   // End: треугольный флажок ◀
                 val fw = hitPx * 0.6f; val fh = top / 2f - 4f; val fy = top / 2f + 2f
@@ -585,11 +598,23 @@ private fun ClipParamsRow(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
 private fun SceneParams(ui: UiState, s: Int) {
     if (s >= 32) return
     val v = ui.project[20 + s]
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("SCENE ${s + 1} tempo", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.width(100.dp))
-        Btn("Off", v <= 20f, Modifier.width(36.dp).height(22.dp)) { ui.setSceneBpm(s, 0f) }
-        HSlider(((if (v > 20f) v else ui.bpm) - 60f) / 140f, { ui.setSceneBpm(s, 60f + it * 140f) }, Modifier.weight(1f).height(14.dp), Pal.yellow)
-        Text(if (v > 20f) String.format("%.1f", v) else "—", color = Pal.text, fontSize = 10.sp, modifier = Modifier.width(44.dp))
+    val scColIdx = ui.sceneColors.getOrElse(s) { -1 }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("SCENE ${s + 1} tempo", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.width(100.dp))
+            Btn("Off", v <= 20f, Modifier.width(36.dp).height(22.dp)) { ui.setSceneBpm(s, 0f) }
+            HSlider(((if (v > 20f) v else ui.bpm) - 60f) / 140f, { ui.setSceneBpm(s, 60f + it * 140f) }, Modifier.weight(1f).height(14.dp), Pal.yellow)
+            Text(if (v > 20f) String.format("%.1f", v) else "—", color = Pal.text, fontSize = 10.sp, modifier = Modifier.width(44.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Color", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.width(42.dp))
+            Box(Modifier.size(18.dp).background(Pal.panel2, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, -1) }, contentAlignment = Alignment.Center) {
+                Text("×", fontSize = 10.sp, color = Pal.text)
+            }
+            for (ci in 0 until 10) {
+                Box(Modifier.size(18.dp).background(Pal.trackColor(ci), RoundedCornerShape(3.dp)).border(if (scColIdx == ci) 2.dp else 0.dp, Color.White, RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, ci) })
+            }
+        }
     }
 }
 

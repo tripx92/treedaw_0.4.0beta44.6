@@ -180,6 +180,10 @@ class UiState(val ctx: Context) {
     var audioOk by mutableStateOf(true)
     val tracks = mutableStateListOf<TrackUi>()
     var sceneCount by mutableIntStateOf(8)
+    var sceneColors by mutableStateOf(IntArray(Native.MAX_SCENES) { -1 })
+    fun setSceneColor(s: Int, colorIdx: Int) {
+        if (s in 0 until Native.MAX_SCENES) sceneColors = sceneColors.copyOf().also { it[s] = colorIdx }
+    }
     var project by mutableStateOf(FloatArray(64))
     // ---- Master Clipper / Limiter: окно плагина, зеркало параметров (0..8 клиппер, 16..27 лимитер) и история метров для графиков
     var busSel by mutableIntStateOf(-1)                // шина в Detail View: -1 нет, 0 Return A, 1 Return B, 2 Master
@@ -285,7 +289,7 @@ class UiState(val ctx: Context) {
             tracks.clear(); harmony.clear(); arr.places.clear(); arr.lanes.clear(); tree.nodes.clear(); tree.on = false; selTrack = -1
             delay(150)
             if (g != projectGen || sessionLoading) return@launch
-            setBpm(120f); sceneCount = 8; keyRoot = 5; keyScale = 1
+            setBpm(120f); sceneCount = 8; sceneColors = IntArray(Native.MAX_SCENES) { -1 }; keyRoot = 5; keyScale = 1
             val a = addTrack(0); val m = addTrack(1)
             delay(250); if (g != projectGen || sessionLoading) return@launch
             syncAll(false)

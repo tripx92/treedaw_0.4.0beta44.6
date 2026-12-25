@@ -119,8 +119,9 @@ private fun foldRows(notes: List<FloatArray>, inKey: (Int) -> Boolean): IntArray
  *  Два пальца: масштаб по обеим осям и панорама. Линейка: флажки Start / End / Loop Start, скобка петли, мини-карта внизу. */
 @Composable
 fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modifier = Modifier) {
-    val clip = t.clips[s]; val len = max(0.25f, clip.lenBeats); val startB = clip.info[4]; val lsB = clip.info[22]; val loopOn = clip.info[17] > 0.5f
-    val leB0 = startB + (if (clip.info[25] > lsB + 0.25f && clip.info[25] < len - 1e-4f) clip.info[25] else len)   // конец петли (абс. доли)
+    val clip = t.clips[s]; val len = max(0.25f, clip.lenBeats); val startB = clip.info[4].coerceIn(0f, max(0f, len - 0.25f))
+    val lsB = clip.info[22].coerceIn(0f, max(0f, len - 0.25f)); val loopOn = clip.info[17] > 0.5f
+    val leB0 = if (clip.info[25] > lsB + 0.25f && clip.info[25] < len - 1e-4f) clip.info[25] else len
     val brTap = remember { LongArray(1) { Long.MIN_VALUE / 2 } }
     val dens = LocalDensity.current.density
     val notes = remember(t.id, s, clip.info[1], clip.code, ui.noteRev) { mutableStateListOf<FloatArray>().also { l ->
@@ -140,7 +141,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
     v.dens = dens; v.len = len; v.startB = startB; v.grid = grid; v.mask = mask; v.fold = fold; v.mode = mode
     if (v.bw == 0f) { v.bw = 44f * dens; v.rh = 15f * dens }
     var maxEnd = 0f; for (n in notes) maxEnd = max(maxEnd, n[0] + n[1])
-    v.span = max(max(startB + len, maxEnd), 4f) + 2f
+    v.span = max(max(len, maxEnd), 4f) + 1f
     val rows = remember(fold, scaleOnly, saved, mask) {
         if (fold) foldRows(saved) { v.inKey(it) }
         else if (scaleOnly) { val used = saved.map { it[2].toInt() }.toSet(); (HIGH - 1 downTo LOW).filter { v.inKey(it) || it in used }.toIntArray() }
@@ -233,6 +234,22 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                         Btn("Quantize", false, Modifier.width(64.dp).height(28.dp), Pal.orange) {
                             for (i in sel) { val n = notes[i]; notes[i] = floatArrayOf(max(0f, v.snap(n[0])), max(grid, v.snap(n[1])), n[2], n[3]) }; commit()
                         }
+                        Btn("÷2", false, Modifier.width(34.dp).height(28.dp)) {
+                            val lo = sel.minOf { notes[it][0] }
+                            for (i in sel) { val n = notes[i]; notes[i] = floatArrayOf(lo + (n[0] - lo) * 0.5f, max(0.03125f, n[1] * 0.5f), n[2], n[3]) }; commit()
+                        }
+                        Btn("×2", false, Modifier.width(34.dp).height(28.dp)) {
+                            val lo = sel.minOf { notes[it][0] }
+                            for (i in sel) { val n = notes[i]; notes[i] = floatArrayOf(lo + (n[0] - lo) * 2f, n[1] * 2f, n[2], n[3]) }; commit()
+                        }
+                        Btn("Rev", false, Modifier.width(38.dp).height(28.dp)) {
+                            val lo = sel.minOf { notes[it][0] }; val hi = sel.maxOf { notes[it][0] + notes[it][1] }
+                            for (i in sel) { val n = notes[i]; notes[i] = floatArrayOf(max(0f, lo + hi - (n[0] + n[1])), n[1], n[2], n[3]) }; commit()
+                        }
+                        Btn("Inv", false, Modifier.width(36.dp).height(28.dp)) {
+                            val lo = sel.minOf { notes[it][2] }; val hi = sel.maxOf { notes[it][2] }
+                            for (i in sel) { val n = notes[i]; notes[i] = floatArrayOf(n[0], n[1], (lo + hi - n[2]).coerceIn(LOW.toFloat(), (HIGH - 1).toFloat()), n[3]) }; commit()
+                        }
                         Btn("Dup", false, Modifier.width(36.dp).height(28.dp), Pal.green) {
                             val a = sel.toList(); val lo = a.minOf { notes[it][0] }; val hi = a.maxOf { notes[it][0] + notes[it][1] }; val sh = max(grid, ceil((hi - lo) / grid) * grid)
                             if (notes.size + a.size <= 512) { val ns = ArrayList<Int>(); for (i in a) { val n = notes[i]; notes.add(floatArrayOf(n[0] + sh, n[1], n[2], n[3])); ns.add(notes.size - 1) }; sel.clear(); sel.addAll(ns); commit() }
@@ -249,32 +266,57 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
             Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.panel).pointerInput(notes, readOnly) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false); val d = v.dens
-                    val sB = if (v.ps >= 0f) v.ps else v.startB; val eB = if (v.pe >= 0f) v.pe else v.startB + v.len
-                    val lB = if (v.pl >= 0f) v.pl else v.startB + t.clips[s].info[22]
+                    val sB = if (v.ps >= 0f) v.ps else v.startB; val eB = if (v.pe >= 0f) v.pe else v.len
+                    val lB = if (v.pl >= 0f) v.pl else t.clips[s].info[22].coerceIn(0f, max(0f, eB - 0.25f))
                     val px = down.position.x; val py = down.position.y; fun fx(b: Float) = b * v.bw - v.sx
-                    val c1 = t.clips[s]; val ls1 = c1.info[22]; val lE = if (v.pq >= 0f) v.pq else v.startB + (if (c1.info[25] > ls1 + 0.25f && c1.info[25] < v.len - 1e-4f) c1.info[25] else v.len)
+                    val c1 = t.clips[s]; val ls1 = c1.info[22]; val lE = if (v.pq >= 0f) v.pq else (if (c1.info[25] > ls1 + 0.25f && c1.info[25] < v.len - 1e-4f) c1.info[25] else v.len)
                     var which = 0   // 1 Start, 2 End, 3 Loop Start, 4 Loop End, 5 вся петля
                     if (!readOnly) {
                         if (py < 22f * d) {
-                            val hw = 44f * d   // зона захвата ручек 44 dp
+                            val hw = 40f * d
                             if (px >= fx(lB) - 12f * d && px <= fx(lB) + hw) which = 3
                             else if (px >= fx(lE) - hw && px <= fx(lE) + 8f * d) which = 4
                             else if (px > fx(lB) && px < fx(lE)) which = 5
                         }
-                        else { if (px >= fx(sB) - 12f * d && px <= fx(sB) + 32f * d) which = 1 else if (px >= fx(eB) - 32f * d && px <= fx(eB) + 12f * d) which = 2 }
+                        else { if (px >= fx(sB) - 14f * d && px <= fx(sB) + 30f * d) which = 1 else if (px >= fx(eB) - 30f * d && px <= fx(eB) + 14f * d) which = 2 }
                     }
-                    if (which == 0) { var lx = px; val r = track(down.id) { p -> v.sx -= p.x - lx; lx = p.x; v.clamp() }; if (r == 1) pinch(v); return@awaitEachGesture }
+                    if (which == 0) {
+                        var lx = px; var ly = py; var movedRuler = false; val dt = down.uptimeMillis
+                        val r = track(down.id) { p ->
+                            if (abs(p.x - px) > 4f * d || abs(p.y - py) > 4f * d) movedRuler = true
+                            val dy = p.y - ly
+                            if (abs(dy) > 0.2f) {
+                                val anchor = (down.position.x + v.sx) / v.bw
+                                val zf = kotlin.math.exp((dy / (75f * d)).toDouble()).toFloat()
+                                v.bw = (v.bw * zf).coerceIn(6f * d, 320f * d)
+                                v.sx = anchor * v.bw - down.position.x
+                            }
+                            v.sx -= p.x - lx; lx = p.x; ly = p.y; v.clamp()
+                        }
+                        if (r == 0 && !movedRuler) {
+                            if (dt - brTap[0] < 320L && !readOnly) {
+                                val st = v.snap(v.beatAt(px)).coerceIn(0f, max(0f, lE - 0.25f))
+                                ui.setClip(t, s, Native.C_START, st); ui.launchClip(t, s); brTap[0] = Long.MIN_VALUE / 2
+                            } else brTap[0] = dt
+                        }
+                        if (r == 1) pinch(v); return@awaitEachGesture
+                    }
                     down.consume()
-                    if (which >= 4) {   // Loop End / перенос всей петли; двойной тап по скобке включает и выключает Loop
+                    if (which >= 4) {   // Loop End / перенос всей петли (с синхронным сдвигом Start, как в Live 11)
                         val span = lE - lB; var nl = lB; var ne = lE; val dt = down.uptimeMillis
                         val r = track(down.id) { p ->
                             if (which == 4) ne = max(0f, v.snap(v.beatAt(p.x))).coerceIn(lB + 0.25f, eB)
-                            else { nl = max(0f, v.snap(lB + (p.x - px) / v.bw)).coerceIn(sB, max(sB, eB - span)); ne = nl + span; v.pl = nl }
+                            else { nl = max(0f, v.snap(lB + (p.x - px) / v.bw)).coerceIn(0f, max(0f, eB - span)); ne = nl + span; v.pl = nl }
                             v.pq = ne
                         }
                         v.pl = -1f; v.pq = -1f
-                        if (r == 0 && (nl != lB || ne != lE)) { if (which == 5) ui.setClip(t, s, Native.C_LSTART, (nl - sB).coerceAtLeast(0f)); ui.setClip(t, s, Native.C_LEND, if (ne >= eB - 1e-4f) 0f else ne - sB) }
-                        else if (r == 0) { if (dt - brTap[0] < 320L) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f); brTap[0] = Long.MIN_VALUE / 2 } else brTap[0] = dt }
+                        if (r == 0 && (nl != lB || ne != lE)) {
+                            if (which == 5) {
+                                if (abs(sB - lB) < 0.02f) ui.setClip(t, s, Native.C_START, (sB + (nl - lB)).coerceIn(0f, max(0f, ne - 0.25f)))
+                                ui.setClip(t, s, Native.C_LSTART, nl)
+                            }
+                            ui.setClip(t, s, Native.C_LEND, if (ne >= eB - 1e-4f) 0f else ne)
+                        } else if (r == 0) { if (dt - brTap[0] < 320L) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f); brTap[0] = Long.MIN_VALUE / 2 } else brTap[0] = dt }
                         if (r == 1) pinch(v)
                         return@awaitEachGesture
                     }
@@ -283,37 +325,43 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                     val r = track(down.id) { p ->
                         val b = max(0f, v.snap(v.beatAt(p.x + off)))
                         when (which) {
-                            1 -> { cs = b.coerceIn(0f, ce - 0.25f); cl = max(cl, cs) }
-                            2 -> { ce = b.coerceIn(cs + 0.25f, 512f); cl = min(cl, ce - 0.25f) }
-                            else -> cl = b.coerceIn(cs, ce - 0.25f)
+                            1 -> cs = b.coerceIn(0f, max(0f, lE - 0.25f))
+                            2 -> { ce = b.coerceIn(0.25f, 512f); cl = min(cl, ce - 0.25f); cs = min(cs, ce - 0.25f) }
+                            else -> cl = b.coerceIn(0f, max(0f, lE - 0.25f))
                         }
                         v.ps = cs; v.pe = ce; v.pl = cl
                     }
-                    if (r == 0 && (cs != sB || ce != eB || cl != lB)) ui.setMidiRegion(t, s, cs, ce, cl)
+                    if (r == 0 && (cs != sB || ce != eB || cl != lB)) {
+                        if (ce != eB) ui.setClipLen(t, s, ce)
+                        if (cs != sB) ui.setClip(t, s, Native.C_START, cs)
+                        if (cl != lB) ui.setClip(t, s, Native.C_LSTART, cl)
+                    }
                     v.ps = -1f; v.pe = -1f; v.pl = -1f
                     if (r == 1) pinch(v)
                 }
             }) {
                 v.rev; val d = v.dens; val w = size.width; val h = size.height
-                val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else startB + len; val lB = if (v.pl >= 0f) v.pl else startB + lsB
+                val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else len; val lB = if (v.pl >= 0f) v.pl else lsB
                 fun fx(b: Float) = b * v.bw - v.sx
+                drawLine(Pal.line, Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
                 val barPx = 4f * v.bw; var every = 1; while (barPx * every < 40f * d) every *= 2
                 var bar = floor(v.sx / barPx).toInt().coerceAtLeast(0)
-                while (bar * barPx - v.sx < w) { if (bar % every == 0) { val x = bar * barPx - v.sx; drawLine(Pal.line, Offset(x, 0f), Offset(x, h), 1f); drawContext.canvas.nativeCanvas.drawText("${bar + 1}", x + 3f * d, 14f * d, ink) }; bar++ }
-                // скобка петли
+                while (bar * barPx - v.sx < w) { if (bar % every == 0) { val x = bar * barPx - v.sx; drawLine(Pal.line, Offset(x, 0f), Offset(x, h), 1f); drawContext.canvas.nativeCanvas.drawText("${bar + 1}", x + 3f * d, h - 5f * d, ink) }; bar++ }
+                // скобка петли в стиле Ableton Live 11 (цвет дорожки при активном Loop)
                 val lE = if (v.pq >= 0f) v.pq else leB0
-                val bc = if (loopOn) Pal.orange else Color(0xFF9A9A9A)
-                drawRect(bc.copy(alpha = if (loopOn) 0.5f else 0.3f), Offset(fx(lB), 3f * d), Size(max(2f, fx(lE) - fx(lB)), 17f * d))            // сплошная полоса Loop Start..Loop End
-                drawRect(bc, Offset(fx(lB), 3f * d), Size(min(26f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 17f * d))                                  // ручки не уже 26 dp
-                drawRect(bc, Offset(fx(lE) - min(26f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 3f * d), Size(min(26f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 17f * d))
-                drawContext.canvas.nativeCanvas.drawText("L", fx(lB) + 8f * d, 16f * d, dark); drawContext.canvas.nativeCanvas.drawText("R", fx(lE) - 18f * d, 16f * d, dark)
+                val bc = if (loopOn) Pal.trackColor(t.color) else Color(0xFF8A8A8A)
+                drawRect(bc.copy(alpha = if (loopOn) 0.55f else 0.3f), Offset(fx(lB), 3f * d), Size(max(2f, fx(lE) - fx(lB)), 16f * d))
+                drawRect(bc, Offset(fx(lB), 3f * d), Size(min(22f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 16f * d))
+                drawRect(bc, Offset(fx(lE) - min(22f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 3f * d), Size(min(22f * d, max(2f, (fx(lE) - fx(lB)) / 2f)), 16f * d))
+                drawLine(Color.Black.copy(alpha = 0.7f), Offset(fx(lB) + 4f * d, 6f * d), Offset(fx(lB) + 4f * d, 16f * d), 1.5f * d)
+                drawLine(Color.Black.copy(alpha = 0.7f), Offset(fx(lE) - 4f * d, 6f * d), Offset(fx(lE) - 4f * d, 16f * d), 1.5f * d)
                 fun flag(x: Float, y: Float, c: Color, label: String, right: Boolean) {
-                    val fw = 26f * d; val fh = 17f * d; val x0 = if (right) x else x - fw
+                    val fw = 22f * d; val fh = 16f * d; val x0 = if (right) x else x - fw
                     drawRect(c, Offset(x0, y), Size(fw, fh)); drawLine(c, Offset(x, y), Offset(x, h), 2f * d)
-                    drawContext.canvas.nativeCanvas.drawText(label, x0 + 8f * d, y + 12.5f * d, dark)
+                    drawContext.canvas.nativeCanvas.drawText(label, x0 + 6f * d, y + 12f * d, dark)
                 }
-                flag(fx(sB), 26f * d, Pal.green, "S", true); flag(fx(eB), 26f * d, Pal.red, "E", false)
-                if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = fx(startB + pr * len); drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
+                flag(fx(sB), 25f * d, Pal.orange, "▶", true); flag(fx(eB), 25f * d, Pal.red, "◀", false)
+                if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = fx(pr * len); drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
             }
         }
         // ---- клавиши + сетка нот
@@ -437,7 +485,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                     }
                 }) {
                 v.rev; val d = v.dens; val w = size.width; val h = size.height
-                val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else startB + len; val lB = if (v.pl >= 0f) v.pl else startB + lsB
+                val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else len; val lB = if (v.pl >= 0f) v.pl else lsB
                 // строки (спокойная контрастная подсветка тоники, ступеней гаммы и чёрных клавиш)
                 for (ri in 0 until v.rows.size) {
                     val y = ri * v.rh - v.sy; if (y > h || y + v.rh < 0f) continue
@@ -471,19 +519,25 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 if (loopOn && xl > xs) drawRect(Color.White.copy(alpha = 0.06f), Offset(max(0f, xs), 0f), Size(max(0f, min(w, xl) - max(0f, xs)), h))
                 drawLine(Pal.green, Offset(xs, 0f), Offset(xs, h), 2f); drawLine(Pal.red, Offset(xe, 0f), Offset(xe, h), 2f)
                 if (loopOn && xl > xs + 1f) drawLine(Pal.blue, Offset(xl, 0f), Offset(xl, h), 2f)
-                // ноты
+                // ноты в стиле Ableton Live 11: цвет трека, внутренний индикатор Velocity и чёткая рамка
+                val baseNoteCol = if (readOnly) Pal.green else Pal.trackColor(t.color)
                 for ((ni, n) in notes.withIndex()) {
                     val ri = v.rowOf[n[2].toInt()]; if (ri < 0) continue
-                    val nx = n[0] * v.bw - v.sx; val ny = ri * v.rh - v.sy + 1f; val nw = max(3f, n[1] * v.bw - 1f)
+                    val nx = n[0] * v.bw - v.sx; val ny = ri * v.rh - v.sy + 1f; val nw = max(4f, n[1] * v.bw - 1f); val nh = max(2f, v.rh - 2f)
                     if (nx > w || nx + nw < 0f || ny > h || ny + v.rh < 0f) continue
-                    val a = (0.45f + n[3] / 127f * 0.55f).coerceIn(0f, 1f)
-                    drawRect((if (readOnly) Pal.green else Pal.orange).copy(alpha = a), Offset(nx, ny), Size(nw, v.rh - 2f))
-                    if (!readOnly) { val hw = min(6f * d, nw * 0.3f); drawRect(Color.White.copy(alpha = 0.35f), Offset(nx + nw - hw, ny), Size(hw, v.rh - 2f)) }
-                    if (v.rh >= 13f * d && nw > 18f * d) { val cv = drawContext.canvas.nativeCanvas; cv.save(); cv.clipRect(nx, ny, nx + nw, ny + v.rh); cv.drawText(NOTE_NAMES[n[2].toInt() % 12] + (n[2].toInt() / 12 - 1), nx + 3f * d, ny + v.rh * 0.68f, noteLbl); cv.restore() }
-                    if (ni in sel) drawRect(Color.White, Offset(nx, ny), Size(nw, v.rh - 2f), style = Stroke(2f))
+                    val velNorm = (n[3] / 127f).coerceIn(0.15f, 1f)
+                    val a = 0.45f + velNorm * 0.55f
+                    drawRect(baseNoteCol.copy(alpha = a), Offset(nx, ny), Size(nw, nh))
+                    if (nh >= 8f * d && nw >= 8f * d) {
+                        drawRect(Color.Black.copy(alpha = 0.35f), Offset(nx + 2f, ny + nh - 3.5f * d), Size((nw - 4f).coerceAtLeast(1f) * velNorm, 2f * d))
+                    }
+                    drawRect(Color.Black.copy(alpha = 0.55f), Offset(nx, ny), Size(nw, nh), style = Stroke(1f))
+                    if (!readOnly && nw > 10f * d) { val hw = min(5f * d, nw * 0.25f); drawRect(Color.White.copy(alpha = 0.28f), Offset(nx + nw - hw, ny + 1f), Size(hw, nh - 2f)) }
+                    if (v.rh >= 12f * d && nw > 18f * d) { val cv = drawContext.canvas.nativeCanvas; cv.save(); cv.clipRect(nx, ny, nx + nw, ny + v.rh); cv.drawText(NOTE_NAMES[n[2].toInt() % 12] + (n[2].toInt() / 12 - 1), nx + 3f * d, ny + v.rh * 0.66f, noteLbl); cv.restore() }
+                    if (ni in sel) drawRect(Color.White, Offset(nx, ny), Size(nw, nh), style = Stroke(2f))
                 }
                 v.lasso?.let { drawRect(Pal.blue.copy(alpha = 0.2f), it.topLeft, it.size); drawRect(Pal.blue, it.topLeft, it.size, style = Stroke(2f)) }
-                if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = (startB + pr * len) * v.bw - v.sx; drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
+                if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = (pr * len) * v.bw - v.sx; drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
             }
         }
         // ---- шторка Velocity
@@ -505,9 +559,12 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 v.rev; val w = size.width; val h = size.height; val d = v.dens
                 drawLine(Pal.line, Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
                 for ((ni, n) in notes.withIndex()) {
-                    val x = n[0] * v.bw - v.sx; if (x < -4f || x > w + 4f) continue
-                    val bh = n[3] / 127f * (h - 4f); val inSel = ni in sel
-                    drawRect(if (inSel) Color.White else Pal.yellow, Offset(x, h - bh), Size(max(3f * d, 4f), bh))
+                    val x = n[0] * v.bw - v.sx; if (x < -6f || x > w + 6f) continue
+                    val vn = (n[3] / 127f).coerceIn(0f, 1f)
+                    val topY = h - 4f * d - vn * (h - 10f * d); val inSel = ni in sel
+                    val col = if (inSel) Color.White else Pal.orange.copy(alpha = 0.45f + 0.55f * vn)
+                    drawLine(col, Offset(x + 2f * d, h), Offset(x + 2f * d, topY), 2f * d)
+                    drawCircle(col, 4f * d, Offset(x + 2f * d, topY))
                 }
             }
         }
@@ -522,7 +579,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 }
             }) {
                 v.rev; val w = size.width; val h = size.height; val sc = w / v.span
-                drawRect(Color.Black.copy(alpha = 0.35f), Offset(startB * sc, 0f), Size(len * sc, h))
+                drawRect(Color.Black.copy(alpha = 0.35f), Offset(0f, 0f), Size(len * sc, h))
                 val lo = (HIGH - LOW).toFloat()
                 for (n in notes) drawRect(Pal.orange, Offset(n[0] * sc, ((HIGH - 1 - n[2]).coerceIn(0f, lo) / lo) * (h - 2f)), Size(max(1.5f, n[1] * sc), 2f))
                 drawRect(Color.White.copy(alpha = 0.18f), Offset(v.sx / v.bw * sc, 0f), Size(v.w / v.bw * sc, h)); drawRect(Color.White, Offset(v.sx / v.bw * sc, 0f), Size(v.w / v.bw * sc, h), style = Stroke(1.5f))
