@@ -66,7 +66,7 @@ fun ClipWarpView(ui: UiState) {
             }
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
-        if (clip.type == 1) ClipToolbar(ui, t, s, clip)
+        ClipToolbar(ui, t, s, clip)
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

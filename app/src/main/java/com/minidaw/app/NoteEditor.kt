@@ -50,8 +50,8 @@ private class RollView {
     fun clamp() { sx = sx.coerceIn(0f, max(0f, span * bw - w)); sy = sy.coerceIn(0f, max(0f, rows.size * rh - h)) }
     fun rowAt(y: Float): Int = floor((y + sy) / rh).toInt().coerceIn(0, rows.size - 1)
     fun beatAt(x: Float): Float = (x + sx) / bw
-    fun snap(b: Float): Float = Math.round(b / grid) * grid
-    fun floorSnap(b: Float): Float = floor(b / grid + 1e-4f) * grid
+    fun snap(b: Float): Float = if (!ClipGrid.snap) b else Math.round(b / grid) * grid
+    fun floorSnap(b: Float): Float = if (!ClipGrid.snap) b else floor(b / grid + 1e-4f) * grid
     fun inKey(p: Int): Boolean = ((mask shr (((p % 12) + 12) % 12)) and 1) == 1
 }
 
@@ -128,7 +128,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
         val buf = FloatArray(512 * 4); val n = Native.getNotes(t.id, s, buf); for (i in 0 until n) l.add(floatArrayOf(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3])) } }
     val v = remember(t.id, s) { RollView() }
     val sel = remember(notes) { mutableStateListOf<Int>() }
-    var gridIdx by remember { mutableIntStateOf(2) }; val gridSteps = floatArrayOf(1f, 0.5f, 0.25f, 0.125f, 0.0625f); val grid = gridSteps[gridIdx]
+    val grid = ClipGrid.step()
     var mode by remember { mutableIntStateOf(0) }
     var fold by remember(t.id) { mutableStateOf(false) }
     var scaleOnly by remember(t.id) { mutableStateOf(false) }
@@ -204,8 +204,6 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
             Btn("VEL", velOpen, Modifier.width(38.dp).height(26.dp), Pal.yellow) { velOpen = !velOpen }
             if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(50.dp).height(26.dp), Pal.orange) { toolsOpen = !toolsOpen }
             Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
-            Text("Grid", fontSize = 10.sp, color = Pal.dim)
-            Chooser(listOf("1/4", "1/8", "1/16", "1/32", "1/64"), gridIdx, { gridIdx = it }, Modifier.width(56.dp))
             Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(26.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
             if (!readOnly) {
                 Btn("FIT", false, Modifier.width(36.dp).height(28.dp)) { for (i in notes.indices) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0], nn[1], snapPitch(nn[2].toInt()).toFloat(), nn[3]) }; commit() }
@@ -360,9 +358,10 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else len; val lB = if (v.pl >= 0f) v.pl else lsB
                 fun fx(b: Float) = b * v.bw - v.sx
                 drawLine(Pal.line, Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
-                val barPx = 4f * v.bw; var every = 1; while (barPx * every < 40f * d) every *= 2
+                ink.color = if (Pal.live) 0xFF141414.toInt() else 0xFFCDEBF2.toInt()
+                val barPx = 4f * v.bw; var every = 1; while (barPx * every < 54f * d) every *= 2
                 var bar = floor(v.sx / barPx).toInt().coerceAtLeast(0)
-                while (bar * barPx - v.sx < w) { if (bar % every == 0) { val x = bar * barPx - v.sx; drawLine(Pal.line, Offset(x, 0f), Offset(x, h), 1f); drawContext.canvas.nativeCanvas.drawText("${bar + 1}", x + 3f * d, h - 5f * d, ink) }; bar++ }
+                while (bar * barPx - v.sx < w) { if (bar % every == 0) { val x = bar * barPx - v.sx; drawLine(Pal.line, Offset(x, 0f), Offset(x, h), 1f); drawContext.canvas.nativeCanvas.drawText(bbsText(bar * 4f), x + 3f * d, h - 5f * d, ink) }; bar++ }
                 // скобка петли в стиле Ableton Live 11 (цвет дорожки при активном Loop)
                 val lE = if (v.pq >= 0f) v.pq else leB0
                 val bc = if (loopOn) Pal.trackColor(t.color) else Color(0xFF8A8A8A)
@@ -458,6 +457,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                                 when (intent(down, slop, longMs, false)) {
                                     1 -> if (notes.size < 512) {
                                         val st = qFloor(v.beatAt(down.position.x)).coerceIn(0f, 511f); val p = snapPitch(v.rows[v.rowAt(down.position.y)])
+                                        ClipGrid.cursor = st
                                         notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); sel.add(notes.size - 1); commit()
                                     }
                                     2 -> if (notes.size < 512) {
@@ -481,7 +481,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                                 }
                             } else {
                                 when (intent(down, slop, longMs, false)) {
-                                    1 -> sel.clear()
+                                    1 -> { sel.clear(); ClipGrid.cursor = max(0f, v.snap(v.beatAt(down.position.x))).coerceIn(0f, len) }
                                     2 -> {
                                         val a = down.position
                                         val r = track(id) { q ->
@@ -533,29 +533,47 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 }) {
                 v.rev; val d = v.dens; val w = size.width; val h = size.height
                 val sB = if (v.ps >= 0f) v.ps else startB; val eB = if (v.pe >= 0f) v.pe else len; val lB = if (v.pl >= 0f) v.pl else lsB
-                // строки (спокойная контрастная подсветка тоники, ступеней гаммы и чёрных клавиш)
+                // строки в единой визуальной системе с Audio Clip (светлая подложка #E4E4E4 в теме Live)
                 for (ri in 0 until v.rows.size) {
                     val y = ri * v.rh - v.sy; if (y > h || y + v.rh < 0f) continue
                     val p = v.rows[ri]; val pc = p % 12
-                    val rowCol = when {
-                        pc == ui.keyRoot -> Pal.orange.copy(alpha = 0.22f)
-                        v.inKey(p) -> Color(0xFF1D242E)
-                        pc in BLACK -> Color(0xFF0E1217)
-                        else -> Color(0xFF131820)
+                    val rowCol = if (Pal.live) {
+                        when {
+                            pc == ui.keyRoot -> Color(0xFFD8DFEA)
+                            v.inKey(p) -> Color(0xFFE6E6E6)
+                            pc in BLACK -> Color(0xFFD2D2D2)
+                            else -> Color(0xFFDFDFDF)
+                        }
+                    } else {
+                        when {
+                            pc == ui.keyRoot -> Pal.orange.copy(alpha = 0.22f)
+                            v.inKey(p) -> Color(0xFF1D242E)
+                            pc in BLACK -> Color(0xFF0E1217)
+                            else -> Color(0xFF131820)
+                        }
                     }
                     drawRect(rowCol, Offset(0f, y), Size(w, v.rh))
-                    drawLine(Color.White.copy(alpha = if (pc == 0) 0.16f else 0.05f), Offset(0f, y + v.rh), Offset(w, y + v.rh), if (pc == 0) 1.2f else 0.8f)
+                    val sepCol = if (Pal.live) Color.Black.copy(alpha = if (pc == 0) 0.22f else 0.08f) else Color.White.copy(alpha = if (pc == 0) 0.16f else 0.05f)
+                    drawLine(sepCol, Offset(0f, y + v.rh), Offset(w, y + v.rh), if (pc == 0) 1.2f else 0.8f)
                 }
-                // сетка: чёткое разделение тактов, четвертей и долей выбранного шага v.grid
+                // сетка: такты, четверти и доли выбранного шага ClipGrid
                 var step = v.grid.coerceAtLeast(0.03125f)
                 while (step * v.bw < 9f * d && step < 32f) step *= 2f
                 var b = floor(v.sx / v.bw / step) * step
                 while (b * v.bw - v.sx < w) {
                     val x = b * v.bw - v.sx; val bar = abs(b / 4f - round(b / 4f)) < 1e-3f; val beat = abs(b - round(b)) < 1e-3f
-                    val lineCol = when {
-                        bar -> Pal.orange.copy(alpha = 0.72f)
-                        beat -> Color.White.copy(alpha = 0.24f)
-                        else -> Color.White.copy(alpha = 0.08f)
+                    val lineCol = if (Pal.live) {
+                        when {
+                            bar -> Color(0xFF4A4A4A)
+                            beat -> Color(0xFF8C8C8C)
+                            else -> Color(0xFFB8B8B8)
+                        }
+                    } else {
+                        when {
+                            bar -> Pal.orange.copy(alpha = 0.72f)
+                            beat -> Color.White.copy(alpha = 0.24f)
+                            else -> Color.White.copy(alpha = 0.08f)
+                        }
                     }
                     drawLine(lineCol, Offset(x, 0f), Offset(x, h), if (bar) 1.5f else if (beat) 1.1f else 0.8f); b += step
                 }
@@ -584,6 +602,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                     if (ni in sel) drawRect(Color.White, Offset(nx, ny), Size(nw, nh), style = Stroke(2f))
                 }
                 v.lasso?.let { drawRect(Pal.blue.copy(alpha = 0.2f), it.topLeft, it.size); drawRect(Pal.blue, it.topLeft, it.size, style = Stroke(2f)) }
+                if (ClipGrid.cursor >= 0f) { val cx = ClipGrid.cursor * v.bw - v.sx; if (cx in 0f..w) { drawLine(Color(0xFFFF5500), Offset(cx, 0f), Offset(cx, h), 2f); drawCircle(Color(0xFFFF5500), 4.5f * d, Offset(cx, 6f * d)) } }
                 if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = (pr * len) * v.bw - v.sx; drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
             }
         }
