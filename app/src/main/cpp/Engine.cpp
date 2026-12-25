@@ -1,5 +1,6 @@
 // Engine.cpp - команды, транспорт, запуск клипов (квантование, legato, ALT, gate, toggle, repeat, Next/Follow Actions).
 #include "Engine.h"
+#include "ClipBounds.h"
 #include "MidiTools.h"
 #include "Slicer.h"
 #include <chrono>
@@ -193,16 +194,30 @@ void Engine::applyCmd(const Cmd& c) {
                 case 11: k.chance = (uint8_t)std::max(0, std::min(100, iv)); break;
                 case 12: k.repeats = (uint8_t)std::max(1, std::min(64, iv)); break;
                 case 13: k.releaseAct = (uint8_t)std::max(0, std::min(4, iv)); break;
-                case 14: k.startBeat = clampf(f, 0.f, 32768.f); break;
+                case 14: {
+                    double endB = (k.loopEnd > 0.25f && k.loopEnd < k.lenBeats) ? k.loopEnd : std::max(0.25f, k.lenBeats);
+                    k.startBeat = (float)std::min(std::max(0.0, (double)f), std::max(0.0, endB - 0.0625));
+                    break;
+                }
                 case 15: k.reverse = f > 0.5f; break;
                 case 16: k.srcBpm = clampf(f, 20.f, 420.f); break;
                 case 17: k.detune = clampf(f, -50.f, 50.f); break;
                 case 18: k.envShape = (uint8_t)std::max(0, std::min(5, iv)); break;
                 case 19: k.envDepth = clampf(f, 0.f, 1.f); break;
-                case 20: k.loopStart = clampf(f, 0.f, 511.f); break;
+                case 20: {
+                    double endB = (k.loopEnd > 0.25f && k.loopEnd < k.lenBeats) ? k.loopEnd : std::max(0.25f, k.lenBeats);
+                    k.loopStart = (float)std::min(std::max(0.0, (double)f), std::max(0.0, endB - 0.0625));
+                    break;
+                }
                 case 21: k.fadeMs = clampf(f, 0.f, 100.f); break;
                 case 22: k.fadeInMs = clampf(f, 0.f, 100.f); break;
-                case 23: k.loopEnd = clampf(f, 0.f, 32768.f); break;
+                case 23: {
+                    double maxL = std::max(0.25f, k.lenBeats);
+                    double minE = std::max(0.25, std::max((double)k.startBeat, (double)k.loopStart) + 0.0625);
+                    if (f <= 0.f || f >= maxL - 1e-4f) k.loopEnd = 0.f;
+                    else k.loopEnd = (float)std::min(maxL, std::max(minE, (double)f));
+                    break;
+                }
                 case 24: k.beatsEnv = clampf(f, 0.f, 100.f); break;
                 case 25: k.beatsMode = (uint8_t)(f > 0.5f ? 1 : 0); break;
                 case 26: k.formants = clampf(f, 0.f, 100.f); break;
@@ -405,9 +420,12 @@ void Engine::startClip(int t, int slot, int legato) {
     TrackRT& R = rt[t]; ClipCfg& c = clips[t][slot];
     if (c.type == 0) return;
     releaseMidi(t);
-    double nb = 0.0, len = std::max(0.25f, c.lenBeats);
-    if (R.playing >= 0 && legato == LG_CONTINUE) nb = std::fmod(R.clipBeat, len);
-    else if (legato == LG_SYNCED) nb = std::fmod(beat, len);
+    double endB = clipEndBeat(c), stB = std::min<double>(std::max(0.f, c.startBeat), std::max(0.0, endB - 0.0625));
+    double lsB = std::min<double>(std::max(0.f, c.loopStart), std::max(0.0, endB - 0.0625));
+    double spanB = std::max(0.0625, endB - lsB);
+    double nb = stB;
+    if (R.playing >= 0 && legato == LG_CONTINUE) nb = lsB + std::fmod(std::max(0.0, R.clipBeat - lsB), spanB);
+    else if (legato == LG_SYNCED) nb = (beat < (endB - stB)) ? (stB + beat) : (lsB + std::fmod(beat - (endB - stB), spanB));
     R.playing = slot; R.clipBeat = nb; R.loops = 0; R.xfN = 0; R.rdPos = -1.0;
     if (arrRec && playing) arrEmit(t, slot, beat);
     R.fadeIn = (legato == LG_OFF) ? 0.f : 1.f;
@@ -461,8 +479,8 @@ bool Engine::handleWrap(int t) {
     }
     if (!c.loop) { stopNow(t); return false; }
     double len = clipEndBeat(c);   // конец петли: Loop End внутри клипа или конец клипа
-    const double ls = ((c.type == 1 && !c.reverse) || c.type == 2) ? std::min<double>(std::max(0.f, c.loopStart), len - 0.25) : 0.0;   // Loop Start: возврат не в 0, а в точку петли
-    const double span = len - ls; double x = R.clipBeat - ls;
+    const double ls = (!c.reverse) ? std::min<double>(std::max(0.f, c.loopStart), std::max(0.0, len - 0.0625)) : 0.0;   // Loop Start: возврат в точку петли
+    const double span = std::max(0.0625, len - ls); double x = R.clipBeat - ls;
     if (x >= span - 1e-9) { x -= span * std::floor((x + 1e-9) / span); if (x < 0.0) x = 0.0; }   // допуск: позиция чуть меньше конца (ошибка округления) тоже считается концом петли
     R.clipBeat = ls + x;
     return true;

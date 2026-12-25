@@ -16,7 +16,7 @@ static inline float readH(const float* d, int frames, double pos, bool wrap, int
 
 // отображение доли клипа -> доля исходника по Warp-маркерам (кусочно-линейное, вне маркеров наклон 1)
 static double warpSrcBeat(const ClipCfg& c, double cb) {
-    double pa = 0.0, pb = c.startBeat;
+    double pa = 0.0, pb = 0.0;
     for (int k = 0; k < c.nMk; k++) {
         double a = c.mk[k][0], b = c.mk[k][1];
         if (cb < a) { double d = a - pa; return d > 1e-9 ? pb + (b - pb) * (cb - pa) / d : b; }
@@ -42,8 +42,10 @@ void Engine::renderAudio(int t, int n, float* L, float* Rr) {
         if (c->type != 1 || !c->sample) return false;
         s = c->sample; frames = s->frames;
         srcFPB = 60.0 * SR / std::max(20.f, c->srcBpm);
-        rs = std::min<double>(c->startBeat * srcFPB, std::max(0, frames - 1));
-        rl = std::max(64.0, (double)c->lenBeats * srcFPB);
+        const double winStartB = std::min<double>(c->startBeat, c->loopStart);
+        const double winEndB = clipEndBeat(*c);
+        rs = std::min<double>(winStartB * srcFPB, std::max(0, frames - 1));
+        rl = std::max(64.0, (winEndB - winStartB) * srcFPB);
         basePt = c->transpose + c->detune * 0.01; pitch = std::pow(2.0, basePt / 12.0); envNow = true;
         gain = dbToLin(c->gainDb); mode = c->warpMode;
         fadeN = std::max(1, (int)std::lround(c->fadeMs * SR / 1000.0));
@@ -68,14 +70,15 @@ void Engine::renderAudio(int t, int n, float* L, float* Rr) {
         }
         const bool rev = c->reverse, mono = (s->l == s->r);
         float oL = 0.f, oR = 0.f; double step = 0.0;
-        double ideal = rev ? (c->startBeat + c->lenBeats - R.clipBeat) * srcFPB : (c->startBeat + R.clipBeat) * srcFPB;
-        if (c->nMk > 0 && mode != WM_OFF) ideal = warpSrcBeat(*c, rev ? c->lenBeats - R.clipBeat : R.clipBeat) * srcFPB;
+        const double endB = clipEndBeat(*c);
+        double ideal = rev ? (endB - R.clipBeat) * srcFPB : R.clipBeat * srcFPB;
+        if (c->nMk > 0 && mode != WM_OFF) ideal = warpSrcBeat(*c, rev ? (endB - R.clipBeat) : R.clipBeat) * srcFPB;
         const bool silentIntro = mode != WM_OFF && !rev && warpSilentBefore(*c, R.clipBeat);
         if (mode == WM_OFF || mode == WM_REPITCH) {
             double pos;
             if (mode == WM_OFF) {
-                if (R.rdPos < 0) R.rdPos = rs + R.clipBeat * srcFPB;
-                pos = rev ? (rs + rl) - (R.rdPos - rs) : R.rdPos; step = pitch;
+                if (R.rdPos < 0) R.rdPos = R.clipBeat * srcFPB;
+                pos = rev ? (endB * srcFPB - R.rdPos) : R.rdPos; step = pitch;
             } else { pos = ideal; step = bpb * pitch * srcFPB; }
             oL = readH(s->l, frames, pos, false, 0, 1); oR = mono ? oL : readH(s->r, frames, pos, false, 0, 1);
             if (R.xfN > 0) {   // 5 мс кроссфейд на границе петли
@@ -84,9 +87,9 @@ void Engine::renderAudio(int t, int n, float* L, float* Rr) {
                 oL = oL * (1.f - w) + aL * w; oR = oR * (1.f - w) + aR * w;
                 R.xfRd += rev ? -step : step; R.xfN--;
             }
-            if (mode == WM_OFF) { R.rdPos += step; R.clipBeat = (R.rdPos - rs) / srcFPB; }
+            if (mode == WM_OFF) { R.rdPos += step; R.clipBeat = R.rdPos / srcFPB; }
             else R.clipBeat += bpb * pitch;
-            if (R.clipBeat >= clipEndBeat(*c)) { R.xfN = R.xfTot = fadeN; R.xfRd = pos + (rev ? -step : step); }
+            if (R.clipBeat >= endB) { R.xfN = R.xfTot = fadeN; R.xfRd = pos + (rev ? -step : step); }
         } else {
             warp::Src S{s->l, s->r, frames, mono, rs, rl, c->tr, (int)c->nTr}; warp::State& W = R.ws; const double stp = rev ? -pitch : pitch;
             bool jumped = false;
@@ -128,7 +131,7 @@ void Engine::renderAudio(int t, int n, float* L, float* Rr) {
         }
     }
     if (have && s && s->mapped) {   // подсказка потоку предзагрузки: где сейчас плейхед (одна запись на блок)
-        s->hintPos.store((long long)((c->startBeat + R.clipBeat) * srcFPB), std::memory_order_relaxed); s->hintStart.store((long long)rs, std::memory_order_relaxed);
+        s->hintPos.store((long long)(R.clipBeat * srcFPB), std::memory_order_relaxed); s->hintStart.store((long long)rs, std::memory_order_relaxed);
         s->hintTick.store(streamTick.load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
 }
@@ -145,13 +148,12 @@ void Engine::scheduleMidi(int t, int n) {
         double len = clipEndBeat(c), s0 = R.clipBeat;
         if (s0 >= len - 1e-12) { if (!handleWrap(t)) return; continue; }
         double s1 = std::min(len, s0 + remain);
-        const double st = std::max(0.f, c.startBeat);   // Start: смещение в нотах; время клипа 0 = нота на позиции Start
         const bool grooving = swingPct > 50.f || (grooveAmt > 0.f && grooveIdx > 0);
         int cnt = c.seq ? 0 : c.notes->count.load(std::memory_order_acquire);
         int tr = (int)c.transpose + (c.env ? (int)std::lround(std::max(-48.f, std::min(48.f, cenv::sum(c.env, cenv::T_TRANSPOSE, s0)))) : 0); const float vsc = std::min(4.f, std::pow(10.f, c.gainDb / 20.f));   // Gain клипа = масштаб velocity
         for (int i = 0; i < cnt; i++) {
             const NoteEv& e = c.notes->n[i];
-            double es = (double)e.start - st; float gvm = 1.f;
+            double es = (double)e.start; float gvm = 1.f;
             if (grooving) { es = mt::grooveStart(es, swingPct, grooveIdx, grooveAmt, gvm); es = std::min(es, len - 0.002); }
             if (es >= s0 && es < s1) {
                 int p = std::max(0, std::min(127, e.pitch + tr));
@@ -162,7 +164,7 @@ void Engine::scheduleMidi(int t, int n) {
         }
         if (c.seq) {   // Step Sequencer: ноты порождаются сеткой шагов (у него собственный свинг, общий Groove не применяется)
             const uint32_t seed = 0x9E3779B1u * (uint32_t)(t + 1);
-            stq::collect(*c.seq, s0 + st, s1 + st, len + st, seed, [&]() { return rng.uni(); }, [&](int pit, int vel, double ts, double te) {
+            stq::collect(*c.seq, s0, s1, len, seed, [&]() { return rng.uni(); }, [&](int pit, int vel, double ts, double te) {
                 const double es = ts - st; const int p = std::max(0, std::min(127, pit + tr));
                 if (R.noteHeld[p]) emitNoteOff(t, p);
                 const float vv = std::min(1.f, vel / 127.f * vsc); emitNoteOn(t, p, vv); R.lastVel = vv;
