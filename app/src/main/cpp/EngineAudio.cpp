@@ -165,7 +165,7 @@ void Engine::scheduleMidi(int t, int n) {
         if (c.seq) {   // Step Sequencer: ноты порождаются сеткой шагов (у него собственный свинг, общий Groove не применяется)
             const uint32_t seed = 0x9E3779B1u * (uint32_t)(t + 1);
             stq::collect(*c.seq, s0, s1, len, seed, [&]() { return rng.uni(); }, [&](int pit, int vel, double ts, double te) {
-                const double es = ts - st; const int p = std::max(0, std::min(127, pit + tr));
+                const double es = ts; const int p = std::max(0, std::min(127, pit + tr));
                 if (R.noteHeld[p]) emitNoteOff(t, p);
                 const float vv = std::min(1.f, vel / 127.f * vsc); emitNoteOn(t, p, vv); R.lastVel = vv;
                 R.noteHeld[p] = true; R.noteOff[p] = (float)std::min(len, es + (te - ts));
