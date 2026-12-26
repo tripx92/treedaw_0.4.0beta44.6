@@ -46,7 +46,8 @@ fun Btn(text: String, on: Boolean, modifier: Modifier = Modifier, onColor: Color
     val hovered by hov.collectIsHoveredAsState()
     LaunchedEffect(hovered, text) { if (hovered) Help.hover(text) else Help.clearHover(text) }
     val base = if (on) onColor else offColor
-    Box(modifier.pointerHoverIcon(Cursors.hand).clip(RoundedCornerShape(2.dp)).background(if (hovered) androidx.compose.ui.graphics.lerp(base, Color.White, 0.18f) else base).hoverable(hov).clickable { if (Help.on && text != "?") Help.show(Help.describe(text)) else onClick() }, contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(3.dp)
+    Box(modifier.pointerHoverIcon(Cursors.hand).clip(shape).background(if (hovered) androidx.compose.ui.graphics.lerp(base, Color.White, 0.16f) else base).border(1.dp, if (on) Color.Black.copy(alpha = 0.55f) else Pal.line, shape).hoverable(hov).clickable { if (Help.on && text != "?") Help.show(Help.describe(text)) else onClick() }, contentAlignment = Alignment.Center) {
         Text(text, fontSize = 10.sp, color = if (on) Color.Black else Pal.text, maxLines = 1, overflow = TextOverflow.Clip)
     }
 }
@@ -62,7 +63,7 @@ fun Chooser(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
         else Help.clearHover(curText)
     }
     Box(modifier) {
-        Box(Modifier.fillMaxWidth().height(22.dp).pointerHoverIcon(Cursors.hand).clip(RoundedCornerShape(2.dp)).background(if (hovered) androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f) else color).hoverable(hov).clickable { open = true }.padding(horizontal = 5.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(22.dp).pointerHoverIcon(Cursors.hand).clip(RoundedCornerShape(3.dp)).background(if (hovered) androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f) else color).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).hoverable(hov).clickable { open = true }.padding(horizontal = 5.dp), contentAlignment = Alignment.CenterStart) {
             Text(curText, fontSize = 10.sp, color = Pal.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 10.dp))
             Text("\u25BE", fontSize = 9.sp, color = Pal.dim, modifier = Modifier.align(Alignment.CenterEnd))
         }

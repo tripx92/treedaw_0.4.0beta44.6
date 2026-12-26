@@ -244,9 +244,11 @@ private fun DeviceCard(
         return
     }
 
-    Column(modifier.fillMaxHeight().background(Pal.panel, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Pal.panel).border(1.dp, Pal.line, RoundedCornerShape(4.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Верхняя полоса акцента устройства в стиле Ableton Live 11
+        Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(1.dp)).background(if (power == false) Pal.dim else accent))
         // заголовок в стиле Ableton: кружок-активатор слева, сворачивание ▼, название, затем элементы шапки
-        Row(Modifier.fillMaxWidth().background(Pal.panel2, RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.panel2).border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (power != null) Box(Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (power) Pal.orange else Pal.btn).border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape).pointerHoverIcon(Cursors.hand).clickable(onClick = onPower))
             else Box(Modifier.width(3.dp).height(14.dp).background(accent))
             if (collapsible) {

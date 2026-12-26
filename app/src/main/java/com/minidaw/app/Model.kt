@@ -27,20 +27,20 @@ object HPal {
 object Pal {
     var live by mutableStateOf(true)
     private fun p(l: Long, d: Long) = Color(if (live) l else d)
-    val frame get() = p(0xFF666666, 0xFF0E131B)       // верхняя панель / рамка окна
-    val bg get() = p(0xFF828282, 0xFF090B10)          // пустые зоны (Drop Files Here)
-    val panel get() = p(0xFF9E9E9E, 0xFF0E131B)       // слоты, микшер
-    val panel2 get() = p(0xFF8E8E8E, 0xFF172130)      // углублённые слоты, кнопки сцен
-    val btn get() = p(0xFFB6B6B6, 0xFF172130)         // спокойные матовые кнопки Live 11
-    val field get() = p(0xFFAEAEAE, 0xFF090B10)       // поля значений (BPM, позиция)
-    val line get() = p(0xFF5A5A5A, 0xFF1F4A5C)
-    val text get() = p(0xFF000000, 0xFFCDEBF2)
-    val dim get() = p(0xFF3E3E3E, 0xFF6C8794)
-    val orange get() = p(0xFFFFAD00, 0xFF00F0FF)      // активная кнопка: янтарь Live / циан HUD
-    val green get() = p(0xFF1CD651, 0xFF00FF88)
-    val yellow get() = p(0xFFFFB200, 0xFFFF9900)      // активатор дорожки
-    val blue get() = p(0xFF4FA3FF, 0xFF3FA2FF)        // solo
-    val red get() = p(0xFFFF3B3B, 0xFFFF2A55)
+    val frame get() = p(0xFF545454, 0xFF0E131B)       // верхняя панель / рамка окна
+    val bg get() = p(0xFF6E6E6E, 0xFF090B10)          // пустые зоны (Drop Files Here)
+    val panel get() = p(0xFFA4A4A4, 0xFF0E131B)       // слоты, микшер, карточки устройств
+    val panel2 get() = p(0xFF888888, 0xFF172130)      // углублённые слоты, экраны, кнопки сцен
+    val btn get() = p(0xFFBCBCBC, 0xFF172130)         // матовые кнопки Live 11
+    val field get() = p(0xFFB4B4B4, 0xFF090B10)       // поля значений (BPM, позиция)
+    val line get() = p(0xFF444444, 0xFF1F4A5C)
+    val text get() = p(0xFF111111, 0xFFCDEBF2)
+    val dim get() = p(0xFF363636, 0xFF6C8794)
+    val orange get() = p(0xFFFFAA00, 0xFF00F0FF)      // активная кнопка: янтарь Live 11 / циан HUD
+    val green get() = p(0xFF1ED760, 0xFF00FF88)
+    val yellow get() = p(0xFFFFB400, 0xFFFF9900)      // активатор дорожки
+    val blue get() = p(0xFF4CA6FF, 0xFF3FA2FF)        // solo
+    val red get() = p(0xFFFF3B30, 0xFFFF2A55)
     val retA get() = p(0xFF12D4A0, 0xFF18C9B0)
     val retB get() = p(0xFF87FF67, 0xFF5CF2E0)
     val master get() = p(0xFF1AFF30, 0xFF00F0FF)
