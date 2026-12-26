@@ -230,8 +230,13 @@ fun UiState.sessionToJson(): String {
                 }
             }
             if (k.type == 2 && k.code.isEmpty()) {
-                val buf = FloatArray(512 * 4); val n = Native.getNotes(t.id, s, buf); val na = JSONArray()
-                for (j in 0 until n) na.put(JSONArray().put(buf[j * 4].toDouble()).put(buf[j * 4 + 1].toDouble()).put(buf[j * 4 + 2].toInt()).put(buf[j * 4 + 3].toInt()))
+                val buf = FloatArray(512 * 6); val n = Native.getNotes(t.id, s, buf); val na = JSONArray()
+                for (j in 0 until n) {
+                    val ja = JSONArray().put(buf[j * 6].toDouble()).put(buf[j * 6 + 1].toDouble()).put(buf[j * 6 + 2].toInt()).put(buf[j * 6 + 3].toInt())
+                    val pr = buf[j * 6 + 4].toInt(); val vr = buf[j * 6 + 5].toInt()
+                    if (pr != 100 || vr != 0) ja.put(pr).put(vr)
+                    na.put(ja)
+                }
                 co.put("notes", na)
                 if (k.info[30] > 0.5f) { val sd = FloatArray(Seq.PACK); if (Native.seqGet(t.id, s, sd) > 0) co.put("seq", seqToJson(sd)) }
             }
@@ -349,8 +354,13 @@ fun UiState.loadSessionJson(text: String) {
                 when (co.optString("type")) {
                     "strudel" -> runStrudel(t, s, co.optString("code"))
                     "midi" -> {
-                        val na = co.optJSONArray("notes") ?: JSONArray(); val d = FloatArray(na.length() * 4)
-                        for (k in 0 until na.length()) { val n = na.getJSONArray(k); for (q in 0..3) d[k * 4 + q] = n.getDouble(q).toFloat() }
+                        val na = co.optJSONArray("notes") ?: JSONArray(); val d = FloatArray(na.length() * 6)
+                        for (k in 0 until na.length()) {
+                            val n = na.getJSONArray(k)
+                            for (q in 0..3) d[k * 6 + q] = n.getDouble(q).toFloat()
+                            d[k * 6 + 4] = if (n.length() > 4) n.optDouble(4, 100.0).toFloat() else 100f
+                            d[k * 6 + 5] = if (n.length() > 5) n.optDouble(5, 0.0).toFloat() else 0f
+                        }
                         val so = co.optJSONObject("seq")
                         if (so != null) Native.seqPut(t.id, s, seqFromJson(so), co.optDouble("len", 4.0).toFloat())   // Step Sequencer клип (старые сессии этого поля не имеют)
                         else Native.setClipNotes(t.id, s, d, na.length(), co.optDouble("len", 4.0).toFloat())

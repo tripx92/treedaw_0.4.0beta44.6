@@ -125,14 +125,14 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
     val brTap = remember { LongArray(1) { Long.MIN_VALUE / 2 } }
     val dens = LocalDensity.current.density
     val notes = remember(t.id, s, clip.info[1], clip.code, ui.noteRev) { mutableStateListOf<FloatArray>().also { l ->
-        val buf = FloatArray(512 * 4); val n = Native.getNotes(t.id, s, buf); for (i in 0 until n) l.add(floatArrayOf(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3])) } }
+        val buf = FloatArray(512 * 6); val n = Native.getNotes(t.id, s, buf); for (i in 0 until n) l.add(floatArrayOf(buf[i * 6], buf[i * 6 + 1], buf[i * 6 + 2], buf[i * 6 + 3], buf[i * 6 + 4], buf[i * 6 + 5])) } }
     val v = remember(t.id, s) { RollView() }
     val sel = remember(notes) { mutableStateListOf<Int>() }
     val grid = ClipGrid.step()
     var mode by remember { mutableIntStateOf(0) }
     var fold by remember(t.id) { mutableStateOf(false) }
     var scaleOnly by remember(t.id) { mutableStateOf(false) }
-    var velOpen by remember { mutableStateOf(false) }
+    var laneMode by remember { mutableIntStateOf(0) }   // 0 скрыто, 1 Velocity + Range, 2 Probability
     var toolsOpen by remember { mutableStateOf(false) }
     var saved by remember(notes) { mutableStateOf(notes.map { it.copyOf() }) }
     var lastLen by remember { mutableFloatStateOf(0.5f) }
@@ -156,7 +156,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
         var d = 0; while (d < 7) { if (v.inKey(q + d) && q + d < HIGH) return q + d; if (v.inKey(q - d) && q - d >= LOW) return q - d; d++ }
         return q
     }
-    fun push(list: List<FloatArray>) { val f = FloatArray(list.size * 4); list.forEachIndexed { i, n -> for (k in 0..3) f[i * 4 + k] = n[k] }; Native.setClipNotes(t.id, s, f, list.size, len) }
+    fun push(list: List<FloatArray>) { val f = FloatArray(list.size * 6); list.forEachIndexed { i, n -> for (k in 0..5) f[i * 6 + k] = if (k < n.size) n[k] else if (k == 4) 100f else 0f }; Native.setClipNotes(t.id, s, f, list.size, len) }
     fun commit() {
         if (readOnly) return
         val after = notes.map { it.copyOf() }; val before = saved
@@ -201,7 +201,8 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
             }
             Btn("FOLD", fold, Modifier.width(44.dp).height(26.dp), Pal.green) { fold = !fold }
             Btn("SCALE", scaleOnly, Modifier.width(52.dp).height(26.dp), Pal.green) { scaleOnly = !scaleOnly }
-            Btn("VEL", velOpen, Modifier.width(38.dp).height(26.dp), Pal.yellow) { velOpen = !velOpen }
+            Btn("VEL", laneMode == 1, Modifier.width(38.dp).height(26.dp), Pal.yellow) { laneMode = if (laneMode == 1) 0 else 1 }
+            Btn("PROB", laneMode == 2, Modifier.width(44.dp).height(26.dp), Pal.blue) { laneMode = if (laneMode == 2) 0 else 2 }
             if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(50.dp).height(26.dp), Pal.orange) { toolsOpen = !toolsOpen }
             Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
             Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(26.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
@@ -458,7 +459,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                                     1 -> if (notes.size < 512) {
                                         val st = qFloor(v.beatAt(down.position.x)).coerceIn(0f, 511f); val p = snapPitch(v.rows[v.rowAt(down.position.y)])
                                         ClipGrid.cursor = st
-                                        notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); sel.add(notes.size - 1); commit()
+                                        notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f, 100f, 0f)); sel.add(notes.size - 1); commit()
                                     }
                                     2 -> if (notes.size < 512) {
                                         // Режим Draw (Ableton-style): протяжка рисует ноты по шагам сетки с высотой под курсором
@@ -471,7 +472,7 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                                             lastCell = cell
                                             val p = snapPitch(v.rows[v.rowAt(py)])
                                             val ex = notes.indexOfFirst { abs(it[0] - st) < 1e-3f && it[2].toInt() == p }
-                                            if (ex < 0) { notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); sel.add(notes.size - 1); v.rev++ }
+                                            if (ex < 0) { notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f, 100f, 0f)); sel.add(notes.size - 1); v.rev++ }
                                         }
                                         paintStep(down.position.x, down.position.y)
                                         val r = track(id) { q -> paintStep(q.x, q.y) }
@@ -598,6 +599,11 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                     }
                     drawRect(Color.Black.copy(alpha = 0.55f), Offset(nx, ny), Size(nw, nh), style = Stroke(1f))
                     if (!readOnly && nw > 10f * d) { val hw = min(5f * d, nw * 0.25f); drawRect(Color.White.copy(alpha = 0.28f), Offset(nx + nw - hw, ny + 1f), Size(hw, nh - 2f)) }
+                    val prob = if (n.size > 4) n[4] else 100f
+                    if (prob < 99.5f && nw > 6f * d) {
+                        val ts = min(7f * d, min(nw * 0.45f, nh * 0.7f))
+                        drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(nx + nw, ny); lineTo(nx + nw - ts, ny); lineTo(nx + nw, ny + ts); close() }, Color.White.copy(alpha = 0.9f))
+                    }
                     if (v.rh >= 12f * d && nw > 18f * d) { val cv = drawContext.canvas.nativeCanvas; cv.save(); cv.clipRect(nx, ny, nx + nw, ny + v.rh); cv.drawText(NOTE_NAMES[n[2].toInt() % 12] + (n[2].toInt() / 12 - 1), nx + 3f * d, ny + v.rh * 0.66f, noteLbl); cv.restore() }
                     if (ni in sel) drawRect(Color.White, Offset(nx, ny), Size(nw, nh), style = Stroke(2f))
                 }
@@ -606,16 +612,46 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 if (t.playing == s) { val pr = ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4]; ui.tick; val x = (pr * len) * v.bw - v.sx; drawLine(Pal.red, Offset(x, 0f), Offset(x, h), 2f) }
             }
         }
-        // ---- шторка Velocity
-        if (velOpen) Row(Modifier.fillMaxWidth().height(76.dp)) {
-            Box(Modifier.width(34.dp).fillMaxHeight().background(Pal.panel), contentAlignment = Alignment.Center) { Text("VEL", fontSize = 9.sp, color = Pal.yellow) }
-            Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.panel).pointerInput(notes, readOnly) {
+        // ---- шторка Velocity (+ Velocity Range) и Probability (0..100%)
+        if (laneMode > 0) Row(Modifier.fillMaxWidth().height(80.dp)) {
+            Column(Modifier.width(42.dp).fillMaxHeight().background(Pal.panel).padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                Text(if (laneMode == 1) "VEL" else "PROB", fontSize = 9.sp, color = if (laneMode == 1) Pal.yellow else Pal.blue)
+                if (!readOnly && laneMode == 1) {
+                    val curVr = selOrAll().firstOrNull()?.let { if (notes[it].size > 5) notes[it][5].toInt() else 0 } ?: 0
+                    Btn("±${curVr}", curVr > 0, Modifier.fillMaxWidth().height(22.dp), Pal.orange) {
+                        val nextVr = when { curVr < 10 -> 12; curVr < 24 -> 25; curVr < 40 -> 40; else -> 0 }
+                        for (k in selOrAll()) { val n = notes[k]; val pr = if (n.size > 4) n[4] else 100f; notes[k] = floatArrayOf(n[0], n[1], n[2], n[3], pr, nextVr.toFloat()) }
+                        commit()
+                    }
+                } else if (!readOnly && laneMode == 2) {
+                    Btn("Rand", false, Modifier.fillMaxWidth().height(22.dp), Pal.blue) {
+                        for (k in selOrAll()) { val n = notes[k]; val vr = if (n.size > 5) n[5] else 0f; val rp = (35 + kotlin.random.Random.nextInt(66)).toFloat(); notes[k] = floatArrayOf(n[0], n[1], n[2], n[3], rp, vr) }
+                        commit()
+                    }
+                }
+            }
+            Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.panel).pointerInput(notes, readOnly, laneMode) {
                 if (readOnly) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false); val hh = size.height.toFloat(); val rad = 10f * v.dens
                     fun apply(x0: Float, x1: Float, y: Float) {
-                        val vel = ((1f - y / hh) * 127f).roundToInt().coerceIn(1, 127).toFloat(); val lo = min(x0, x1) - rad; val hi = max(x0, x1) + rad
-                        for (k in notes.indices) { if (sel.isNotEmpty() && k !in sel) continue; val n = notes[k]; val nx = n[0] * v.bw - v.sx; if (nx in lo..hi) notes[k] = floatArrayOf(n[0], n[1], n[2], vel) }
+                        val frac = (1f - y / hh).coerceIn(0f, 1f)
+                        val lo = min(x0, x1) - rad; val hi = max(x0, x1) + rad
+                        for (k in notes.indices) {
+                            if (sel.isNotEmpty() && k !in sel) continue
+                            val n = notes[k]; val nx = n[0] * v.bw - v.sx
+                            if (nx in lo..hi) {
+                                val pr = if (n.size > 4) n[4] else 100f
+                                val vr = if (n.size > 5) n[5] else 0f
+                                if (laneMode == 1) {
+                                    val vel = (frac * 127f).roundToInt().coerceIn(1, 127).toFloat()
+                                    notes[k] = floatArrayOf(n[0], n[1], n[2], vel, pr, vr)
+                                } else {
+                                    val newP = (frac * 100f).roundToInt().coerceIn(0, 100).toFloat()
+                                    notes[k] = floatArrayOf(n[0], n[1], n[2], n[3], newP, vr)
+                                }
+                            }
+                        }
                     }
                     var lx = down.position.x; apply(lx, lx, down.position.y); down.consume()
                     val r = track(down.id) { p -> apply(lx, p.x, p.y); lx = p.x }
@@ -626,11 +662,26 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                 drawLine(Pal.line, Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
                 for ((ni, n) in notes.withIndex()) {
                     val x = n[0] * v.bw - v.sx; if (x < -6f || x > w + 6f) continue
-                    val vn = (n[3] / 127f).coerceIn(0f, 1f)
-                    val topY = h - 4f * d - vn * (h - 10f * d); val inSel = ni in sel
-                    val col = if (inSel) Color.White else Pal.orange.copy(alpha = 0.45f + 0.55f * vn)
-                    drawLine(col, Offset(x + 2f * d, h), Offset(x + 2f * d, topY), 2f * d)
-                    drawCircle(col, 4f * d, Offset(x + 2f * d, topY))
+                    val inSel = ni in sel
+                    if (laneMode == 1) {
+                        val vn = (n[3] / 127f).coerceIn(0f, 1f)
+                        val vr = (if (n.size > 5) abs(n[5]) / 127f else 0f).coerceIn(0f, 1f)
+                        val topY = h - 4f * d - vn * (h - 10f * d)
+                        val col = if (inSel) Color.White else Pal.orange.copy(alpha = 0.45f + 0.55f * vn)
+                        if (vr > 0.005f) {
+                            val yLo = (topY + vr * (h - 10f * d)).coerceAtMost(h - 2f * d)
+                            val yHi = (topY - vr * (h - 10f * d)).coerceAtLeast(2f * d)
+                            drawRect(col.copy(alpha = 0.28f), Offset(x - 1.5f * d, yHi), Size(7f * d, (yLo - yHi).coerceAtLeast(2f)))
+                        }
+                        drawLine(col, Offset(x + 2f * d, h), Offset(x + 2f * d, topY), 2f * d)
+                        drawCircle(col, 4f * d, Offset(x + 2f * d, topY))
+                    } else {
+                        val pn = ((if (n.size > 4) n[4] else 100f) / 100f).coerceIn(0f, 1f)
+                        val topY = h - 4f * d - pn * (h - 10f * d)
+                        val col = if (inSel) Color.White else Pal.blue.copy(alpha = 0.45f + 0.55f * pn)
+                        drawLine(col, Offset(x + 2f * d, h), Offset(x + 2f * d, topY), 2f * d)
+                        drawCircle(col, 4f * d, Offset(x + 2f * d, topY))
+                    }
                 }
             }
         }
