@@ -156,9 +156,12 @@ void Engine::scheduleMidi(int t, int n) {
             double es = (double)e.start; float gvm = 1.f;
             if (grooving) { es = mt::grooveStart(es, swingPct, grooveIdx, grooveAmt, gvm); es = std::min(es, len - 0.002); }
             if (es >= s0 && es < s1) {
+                if (e.prob < 100 && rng.uni() * 100.f >= (float)e.prob) continue;
                 int p = std::max(0, std::min(127, e.pitch + tr));
                 if (R.noteHeld[p]) emitNoteOff(t, p);
-                { const float vv = std::min(1.f, e.vel / 127.f * vsc * gvm); emitNoteOn(t, p, vv); R.lastVel = vv; }
+                float baseVel = (float)e.vel + (e.velRange != 0 ? (rng.uni() * 2.f - 1.f) * (float)e.velRange : 0.f);
+                baseVel = std::max(1.f, std::min(127.f, baseVel));
+                { const float vv = std::min(1.f, baseVel / 127.f * vsc * gvm); emitNoteOn(t, p, vv); R.lastVel = vv; }
                 R.noteHeld[p] = true; R.noteOff[p] = (float)std::min(len, es + e.len);
             }
         }

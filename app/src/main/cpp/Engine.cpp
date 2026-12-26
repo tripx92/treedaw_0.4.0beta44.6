@@ -889,13 +889,18 @@ int Engine::getTransients(int t, int s, float* out, int cap) {
     int n = std::min((int)clips[t][s].nTr, cap); for (int i = 0; i < n; i++) out[i] = clips[t][s].tr[i]; return n;
 }
 
-bool Engine::setClipNotes(int t, int s, const float* d, int count, float lenBeats) {
+bool Engine::setClipNotes(int t, int s, const float* d, int count, float lenBeats, int stride) {
     if (t < 0 || t >= MAX_TRACKS || s < 0 || s >= MAX_SCENES) return false;
     ClipCfg* cfg = new ClipCfg();
-    if (clips[t][s].type == 2) { *cfg = clips[t][s]; cfg->sample = nullptr; cfg->notes = nullptr; cfg->seq = nullptr; if (cfg->env) cfg->env = new cenv::Set(*cfg->env); }   // env клонируем: старый набор уходит в retire при OP_CLIP_PUT
+    if (clips[t][s].type == 2) { *cfg = clips[t][s]; cfg->sample = nullptr; cfg->notes = nullptr; cfg->seq = nullptr; if (cfg->env) cfg->env = new cenv::Set(*cfg->env); }
     cfg->type = 2; cfg->lenBeats = std::max(0.25f, lenBeats);
     NoteList* nl = new NoteList(); count = std::min(count, MAX_NOTES);
-    for (int i = 0; i < count; i++) nl->n[i] = NoteEv{d[i * 4], d[i * 4 + 1], (uint8_t)d[i * 4 + 2], (uint8_t)d[i * 4 + 3]};
+    const int st = (stride >= 6) ? 6 : 4;
+    for (int i = 0; i < count; i++) {
+        uint8_t pr = (st == 6) ? (uint8_t)std::max(0, std::min(100, (int)std::lround(d[i * st + 4]))) : 100;
+        int8_t vr = (st == 6) ? (int8_t)std::max(-127, std::min(127, (int)std::lround(d[i * st + 5]))) : 0;
+        nl->n[i] = NoteEv{d[i * st], d[i * st + 1], (uint8_t)d[i * st + 2], (uint8_t)d[i * st + 3], pr, vr};
+    }
     std::sort(nl->n, nl->n + count, [](const NoteEv& a, const NoteEv& b) { return a.start < b.start; });
     nl->count.store(count); cfg->notes = nl;
     cmd(OP_CLIP_PUT, t, s, 0, 0, 0, cfg);
@@ -931,12 +936,21 @@ int Engine::seqGet(int t, int s, float* out, int cap) {
     stq::pack(*clips[t][s].seq, out); return stq::packedSize();
 }
 
-int Engine::getNotes(int t, int s, float* out, int cap) {
-    if (t >= 0 && t < MAX_TRACKS && s >= 0 && s < MAX_SCENES && clips[t][s].seq)   // Step Sequencer: потребители нот (экспорт .mid, миникарта, сохранение) получают развёрнутый рисунок
-        return stq::toNotes(*clips[t][s].seq, std::max(0.25f, clips[t][s].lenBeats), out, std::min(MAX_NOTES, cap / 4));
+int Engine::getNotes(int t, int s, float* out, int cap, int stride) {
+    const int st = (stride >= 6) ? 6 : 4;
+    if (t >= 0 && t < MAX_TRACKS && s >= 0 && s < MAX_SCENES && clips[t][s].seq) {
+        if (st == 4) return stq::toNotes(*clips[t][s].seq, std::max(0.25f, clips[t][s].lenBeats), out, std::min(MAX_NOTES, cap / 4));
+        std::vector<float> tmp(MAX_NOTES * 4);
+        int n = stq::toNotes(*clips[t][s].seq, std::max(0.25f, clips[t][s].lenBeats), tmp.data(), std::min(MAX_NOTES, cap / 6));
+        for (int i = 0; i < n; i++) { out[i * 6] = tmp[i * 4]; out[i * 6 + 1] = tmp[i * 4 + 1]; out[i * 6 + 2] = tmp[i * 4 + 2]; out[i * 6 + 3] = tmp[i * 4 + 3]; out[i * 6 + 4] = 100.f; out[i * 6 + 5] = 0.f; }
+        return n;
+    }
     if (t < 0 || t >= MAX_TRACKS || s < 0 || s >= MAX_SCENES || clips[t][s].type != 2 || !clips[t][s].notes) return 0;
-    NoteList* nl = clips[t][s].notes; int n = std::min(nl->count.load(), cap / 4);
-    for (int i = 0; i < n; i++) { out[i * 4] = nl->n[i].start; out[i * 4 + 1] = nl->n[i].len; out[i * 4 + 2] = nl->n[i].pitch; out[i * 4 + 3] = nl->n[i].vel; }
+    NoteList* nl = clips[t][s].notes; int n = std::min(nl->count.load(), cap / st);
+    for (int i = 0; i < n; i++) {
+        out[i * st] = nl->n[i].start; out[i * st + 1] = nl->n[i].len; out[i * st + 2] = nl->n[i].pitch; out[i * st + 3] = nl->n[i].vel;
+        if (st == 6) { out[i * 6 + 4] = (float)nl->n[i].prob; out[i * 6 + 5] = (float)nl->n[i].velRange; }
+    }
     return n;
 }
 

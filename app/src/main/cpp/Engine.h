@@ -69,7 +69,7 @@ struct SecTree { SecNode node[SEC_MAX_NODES]; };
 struct ArrEv { int track, slot; float beat; };   // событие Global Record (slot -1 = стоп)
 
 struct TrSet { int n = 0; float p[64] = {}; };
-struct NoteEv { float start, len; uint8_t pitch, vel; };
+struct NoteEv { float start, len; uint8_t pitch, vel, prob = 100; int8_t velRange = 0; };
 struct NoteList { std::atomic<int> count{0}; NoteEv n[MAX_NOTES]; };
 
 struct ClipCfg {
@@ -188,8 +188,8 @@ public:
     void snapshot(float* out);
     void drainRetired();
     bool setClipAudio(int t, int s, const float* interleaved, int frames, int ch, int rate, float bars);
-    bool setClipNotes(int t, int s, const float* data, int count, float lenBeats);
-    int getNotes(int t, int s, float* out, int cap);
+    bool setClipNotes(int t, int s, const float* data, int count, float lenBeats, int stride = 4);
+    int getNotes(int t, int s, float* out, int cap, int stride = 4);
     // Step Sequencer клип (Live 13): UI-поток создаёт/преобразует клип, правки шагов идут командой OP_SEQ_SET
     bool seqPut(int t, int s, const float* packed, float lenBeats);   // packed: stq::pack(); nullptr = стартовый рисунок
     bool seqFromNotes(int t, int s);   // MIDI -> Step Sequencer (до 16 высот)

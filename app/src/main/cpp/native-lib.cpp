@@ -342,7 +342,9 @@ JF(jboolean, clipStream)(JNIEnv* env, jobject, jint t, jint s, jstring pl, jstri
 }
 JF(jboolean, setClipNotes)(JNIEnv* env, jobject, jint t, jint s, jfloatArray data, jint count, jfloat len) {
     if (!gEngine) return JNI_FALSE;
-    FA d(env, data); return gEngine->setClipNotes(t, s, d.p, count, len) ? JNI_TRUE : JNI_FALSE;
+    const int alen = data ? env->GetArrayLength(data) : 0;
+    const int stride = (count > 0 && alen >= count * 6) ? 6 : 4;
+    FA d(env, data); return gEngine->setClipNotes(t, s, d.p, count, len, stride) ? JNI_TRUE : JNI_FALSE;
 }
 JF(jboolean, seqPut)(JNIEnv* env, jobject, jint t, jint s, jfloatArray data, jfloat len) {
     if (!gEngine) return JNI_FALSE;
@@ -359,7 +361,9 @@ JF(jint, seqGet)(JNIEnv* env, jobject, jint t, jint s, jfloatArray out) {
 JF(void, seqSet)(JNIEnv*, jobject, jint t, jint s, jint packed, jfloat v) { if (gEngine) gEngine->seqSet(t, s, packed, v); }
 JF(jint, getNotes)(JNIEnv* env, jobject, jint t, jint s, jfloatArray out) {
     if (!gEngine) return 0;
-    FA o(env, out); return gEngine->getNotes(t, s, o.p, env->GetArrayLength(out));
+    const int alen = out ? env->GetArrayLength(out) : 0;
+    const int stride = (alen >= 512 * 6) ? 6 : 4;
+    FA o(env, out); return gEngine->getNotes(t, s, o.p, alen, stride);
 }
 JF(jboolean, getClipInfo)(JNIEnv* env, jobject, jint t, jint s, jfloatArray out) {
     if (!gEngine) return JNI_FALSE;
