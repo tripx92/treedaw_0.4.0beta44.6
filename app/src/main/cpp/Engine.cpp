@@ -1043,7 +1043,7 @@ bool Engine::setInstrumentSample(int t, const float* in, int frames, int ch, int
     SampleData* sd = makeSample(in, frames, ch, rate);
     if (!sd) return false;
     cmd(OP_INST_SAMPLE, t, root, 0, 0, 0, sd);
-    if (okT(t) && trk[t].inst && trk[t].inst->type == 12) {
+    if (t >= 0 && t < MAX_TRACKS && trk[t].exists && trk[t].inst && trk[t].inst->type == 12) {
         std::vector<int> pts = slicer::slice(sd->l, sd->r, sd->frames, SR, slicer::TRANSIENT, 16, (float)SR * 0.5f, 0.55f);
         if ((int)pts.size() < 4) pts = slicer::slice(sd->l, sd->r, sd->frames, SR, slicer::REGIONS, 16, (float)SR * 0.5f, 0.55f);
         SliceSet* ss = new SliceSet();
