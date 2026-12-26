@@ -112,6 +112,7 @@ fun UiState.smartLoad(e: Entry) {
     if (t != null && t.isInst) {
         when (t.instType) {
             5 -> { loadInstSample(t.id, e.uri); message = L("Сэмпл → Sampler (${t.name})", "Sample → Sampler (${t.name})") }
+            12 -> { loadInstSample(t.id, e.uri); message = L("Сэмпл → Slicer (${t.name})", "Sample → Slicer (${t.name})") }
             8 -> { loadSubLayer(t.id, e.uri); message = L("Сэмпл → слой атаки Pure Sub (${t.name})", "Sample → Pure Sub attack layer (${t.name})") }
             7 -> { loadWtSample(t.id, 0, e.uri); message = L("Сэмпл → таблица Wavetable (${t.name})", "Sample → Wavetable table (${t.name})") }
             else -> message = L("У этого инструмента нет слота для сэмпла. Выберите аудио-дорожку, Sampler, Pure Sub или Wavetable.", "This instrument has no sample slot. Select an audio track, Sampler, Pure Sub or Wavetable.")
@@ -386,6 +387,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
 private fun smartHint(t: TrackUi?, scene: Int): String = when {
     t == null || t.isGroup -> L("Load: создаст новую аудио-дорожку", "Load: creates a new audio track")
     t.isInst && t.instType == 5 -> L("Load → Sampler «${t.name}»", "Load → Sampler “${t.name}”")
+    t.isInst && t.instType == 12 -> L("Load → Slicer «${t.name}»", "Load → Slicer “${t.name}”")
     t.isInst && t.instType == 8 -> L("Load → слой атаки Pure Sub «${t.name}»", "Load → Pure Sub attack layer “${t.name}”")
     t.isInst && t.instType == 7 -> L("Load → таблица Wavetable «${t.name}»", "Load → Wavetable table “${t.name}”")
     t.isInst -> L("Load: .mid → клип «${t.name}» / сцена ${scene + 1}", "Load: .mid → clip on “${t.name}” / scene ${scene + 1}")
