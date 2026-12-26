@@ -601,6 +601,7 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
     val a = ui.arr; var menu by remember { mutableStateOf(false) }
     var dy by remember { mutableFloatStateOf(0f) }
     var hz by remember { mutableIntStateOf(0) }
+    var clickBeat by remember { mutableFloatStateOf(p.start) }
     val clip = t.clips.getOrNull(p.scene); val sel = a.selPlace === p
     val baseLen = (clip?.lenBeats ?: p.len).coerceAtLeast(0.25f)
     val loopOn = (clip?.info?.getOrNull(17) ?: 0f) > 0.5f
@@ -624,9 +625,12 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
 
     Box(Modifier.offset { IntOffset((p.start * a.zoom * dens.density).roundToInt(), 2 + dy.roundToInt()) }
         .width((p.len * a.zoom).dp).height(ROW - 5.dp).clip(RoundedCornerShape(4.dp))
-        .background(t.colorC.copy(alpha = if (dy != 0f) 0.55f else 0.78f))
+        .background((if (p.muted) Color(0xFF7D828A) else t.colorC).copy(alpha = if (p.muted) 0.45f else if (dy != 0f) 0.55f else 0.82f))
         .border(if (sel) 2.dp else 1.dp, if (sel) Color.White else Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-        .mouseButtons(onSecondary = { menu = true }, hover = { pos, sz ->
+        .mouseButtons(onSecondary = { pos ->
+            clickBeat = snap(p.start + pos.x / dens.density / a.zoom).coerceIn(p.start, p.start + p.len)
+            menu = true
+        }, hover = { pos, sz ->
             val e = (8f * dens.density).coerceAtMost(sz.width * 0.25f)
             hz = if (pos.x <= e) 1 else if (pos.x >= sz.width - e) 2 else 0
             if (hz != 0) Cursors.resizeH else Cursors.hand
@@ -693,7 +697,15 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
             }
             if (baseLen > 0.1f && p.len > baseLen + 0.05f) {
                 var b = baseLen - (p.off % baseLen)
-                while (b < p.len - 0.05f) { val x = (b / p.len) * w; drawLine(Color.Black.copy(alpha = 0.55f), Offset(x, hh), Offset(x, h), 1.2f); b += baseLen }
+                val nw = 4.5f * dens.density; val nh = 4.5f * dens.density
+                while (b < p.len - 0.05f) {
+                    val x = (b / p.len) * w
+                    drawLine(Color.Black.copy(alpha = 0.45f), Offset(x, hh), Offset(x, h), 1f)
+                    // Фирменные треугольные выемки (Loop Notches) сверху и снизу на стыке повторов петли (Ableton Live 11)
+                    drawPath(Path().apply { moveTo(x - nw, hh); lineTo(x + nw, hh); lineTo(x, hh + nh); close() }, Color.Black.copy(alpha = 0.85f))
+                    drawPath(Path().apply { moveTo(x - nw, h); lineTo(x + nw, h); lineTo(x, h - nh); close() }, Color.Black.copy(alpha = 0.85f))
+                    b += baseLen
+                }
             }
             val fiPx = if (p.fadeIn > 0.01f) ((p.fadeIn / max(0.1f, p.len)) * w).coerceIn(0f, w * 0.5f) else if (p.fade) (12f * dens.density).coerceAtMost(w * 0.25f) else 0f
             val foPx = if (p.fadeOut > 0.01f) ((p.fadeOut / max(0.1f, p.len)) * w).coerceIn(0f, w * 0.5f) else if (p.fade) (12f * dens.density).coerceAtMost(w * 0.25f) else 0f
@@ -770,14 +782,25 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
             if (clip != null && !clip.empty) androidx.compose.material3.DropdownMenuItem(text = { Text("Consolidate", fontSize = 12.sp) }, onClick = { menu = false; ui.arrConsolidate(t, p) })
             androidx.compose.material3.DropdownMenuItem(text = { Text("Cut", fontSize = 12.sp) }, onClick = { menu = false; a.selPlace = p; ui.arrCopySel(); a.places.remove(p); a.selPlace = null; ui.arrPush() })
             androidx.compose.material3.DropdownMenuItem(text = { Text("Loop Selection", fontSize = 12.sp) }, onClick = { menu = false; a.loopS = p.start; a.loopE = p.start + p.len; a.loopOn = true; ui.arrLoopPush() })
-            if (clip != null && !clip.empty && clip.type == 1) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Zoom to Selection", fontSize = 12.sp) }, onClick = {
+                menu = false; a.selStart = p.start; a.selEnd = p.start + p.len
+                a.zoom = (900f / max(1f, p.len)).coerceIn(8f, 160f)
+            })
+            if (clip != null && !clip.empty) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text(if (loopOn) "Deactivate Loop" else "Activate Loop", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_LOOP, if (loopOn) 0f else 1f) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Crop Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.cropClip(t, p.scene) })
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Reverse Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_REVERSE, if ((clip.info.getOrNull(18) ?: 0f) > 0.5f) 0f else 1f) })
+                if (clip.type == 1) androidx.compose.material3.DropdownMenuItem(text = { Text("Reverse Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_REVERSE, if ((clip.info.getOrNull(18) ?: 0f) > 0.5f) 0f else 1f) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Bounce Track", fontSize = 12.sp, color = Pal.orange) }, onClick = { menu = false; ui.bipDlg = intArrayOf(t.id, p.scene) })
             }
-            if (clip != null && !clip.empty) androidx.compose.material3.DropdownMenuItem(text = { Text("Bounce Track", fontSize = 12.sp, color = Pal.orange) }, onClick = { menu = false; ui.bipDlg = intArrayOf(t.id, p.scene) })
             androidx.compose.material3.HorizontalDivider()
-            androidx.compose.material3.DropdownMenuItem(text = { Text("Split at playhead", fontSize = 12.sp) }, onClick = { menu = false; ui.arrSplit(p, ui.snapBeat()) })
-            androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", fontSize = 12.sp) }, onClick = { menu = false; if (a.selPlace === p) a.selPlace = null; a.places.remove(p); ui.arrPush() })
+            if (clickBeat > p.start + 0.05f && clickBeat < p.start + p.len - 0.05f) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Split Here (${bbsText(clickBeat)})", fontSize = 12.sp) }, onClick = { menu = false; ui.arrSplit(p, clickBeat) })
+            }
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Split at Playhead", fontSize = 12.sp) }, onClick = { menu = false; ui.arrSplit(p, ui.snapBeat()) })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Grid: 1 Bar / 1/4 / 1/16", fontSize = 11.sp, color = Pal.dim) }, onClick = {
+                menu = false; a.snap = when { a.snap >= 4f -> 1f; a.snap >= 1f -> 0.25f; else -> 4f }
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", fontSize = 12.sp, color = Pal.red) }, onClick = { menu = false; if (a.selPlace === p) a.selPlace = null; a.places.remove(p); ui.arrPush() })
         }
     }
 }
