@@ -39,6 +39,7 @@ fun warpMap(markers: List<Pair<Float, Float>>, start: Float, cb: Float): Float {
 fun ClipWarpView(ui: UiState) {
     val t = ui.selectedTrack; val s = ui.selScene
     var inspector by remember { mutableStateOf(true) }
+    var sliceDlg by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Pal.bg).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (t == null || s < 0 || s >= ui.sceneCount) { Text("Select a clip in SESSION", color = Pal.dim, fontSize = 12.sp); return@Column }
         val clip = t.clips[s]; val loopOn = clip.info[17] > 0.5f
@@ -53,7 +54,10 @@ fun ClipWarpView(ui: UiState) {
                 Btn("Crop", false, Modifier.width(48.dp).height(28.dp), Pal.orange) { ui.cropClip(t, s) }
                 Btn("×2 Loop", false, Modifier.width(62.dp).height(28.dp), Pal.orange) { ui.duplicateLoop(t, s) }
                 Btn(if (inspector) "◀ Inspector" else "Inspector ▶", inspector, Modifier.width(92.dp).height(28.dp), Pal.blue) { inspector = !inspector }
-                if (clip.type == 1) Btn("SPLIT STEMS", false, Modifier.width(92.dp).height(28.dp), Pal.orange) { ui.splitStems(t, s) }
+                if (clip.type == 1) {
+                    Btn("Slice → Kit", false, Modifier.width(84.dp).height(28.dp), Pal.green) { sliceDlg = true }
+                    Btn("SPLIT STEMS", false, Modifier.width(92.dp).height(28.dp), Pal.orange) { ui.splitStems(t, s) }
+                }
                 if (clip.type == 2 && clip.code.isNotEmpty()) Btn(L("Код ↗", "Code ↗"), false, Modifier.width(60.dp).height(28.dp), Pal.blue) { ui.tab = 4 }
                 if (clip.type == 2 && clip.code.isEmpty() && clip.info[30] < 0.5f) Btn("→ Step", false, Modifier.width(52.dp).height(28.dp), Pal.blue) { ui.midiToSeq(t, s) }
                 Btn("Bounce", false, Modifier.width(56.dp).height(28.dp)) { ui.bipDlg = intArrayOf(t.id, s) }
@@ -67,6 +71,7 @@ fun ClipWarpView(ui: UiState) {
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
         ClipToolbar(ui, t, s, clip)
+        if (sliceDlg && clip.type == 1) SliceToKitDialog(ui, t, s) { sliceDlg = false }
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -79,6 +84,41 @@ fun ClipWarpView(ui: UiState) {
             }
         }
     }
+}
+
+/** Ableton-style диалог Slice to New MIDI / Drum Kit Track. */
+@Composable
+private fun SliceToKitDialog(ui: UiState, t: TrackUi, s: Int, onClose: () -> Unit) {
+    var sliceBy by remember { mutableIntStateOf(0) }   // 0 Transients, 1 Beat (1/4), 2 Eighth (1/8), 3 Sixteenth (1/16), 4 Equal Regions
+    var regions by remember { mutableIntStateOf(16) }
+    var sens by remember { mutableFloatStateOf(0.55f) }
+    val modes = listOf(L("Транзиенты (Transients)", "Transients"), L("1/4 ноты (Beats)", "1/4 Note"), L("1/8 ноты (Eighths)", "1/8 Note"), L("1/16 ноты (Sixteenths)", "1/16 Note"), L("Равные доли (Regions)", "Equal Regions"))
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(L("Нарезать в Drum Kit (Slice to MIDI)", "Slice to New MIDI Track"), fontSize = 14.sp, color = Pal.orange) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(L("Режим нарезки:", "Create one slice per:"), fontSize = 11.sp, color = Pal.dim)
+                Chooser(modes, sliceBy, { sliceBy = it }, Modifier.fillMaxWidth())
+                if (sliceBy == 0) {
+                    ParamRow(L("Чувствительность", "Sensitivity"), sens, "${(sens * 100).roundToInt()}%", { sens = it }, Pal.green)
+                } else if (sliceBy == 4) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("Слайсов:", "Slices:"), fontSize = 11.sp, color = Pal.dim, modifier = Modifier.width(64.dp))
+                        for (cnt in intArrayOf(4, 8, 16, 32)) Btn("$cnt", regions == cnt, Modifier.weight(1f).height(26.dp), Pal.orange) { regions = cnt }
+                    }
+                }
+                Text(L("Создаст новую MIDI-дорожку со сэмплером (C1 и выше) и готовым MIDI-клипом.", "Creates a new MIDI track with Sampler (C1+) and a matching MIDI clip."), fontSize = 10.sp, color = Pal.dim)
+            }
+        },
+        confirmButton = {
+            Btn("OK", true, Modifier.width(72.dp).height(28.dp), Pal.green) {
+                ui.clipToSampler(t, s, 2, sliceBy, regions, sens)
+                onClose()
+            }
+        },
+        dismissButton = { Btn(L("Отмена", "Cancel"), false, Modifier.width(76.dp).height(28.dp)) { onClose() } }
+    )
 }
 
 /** Обратное отображение: доля исходника -> доля клипа (по тем же Warp-маркерам). */

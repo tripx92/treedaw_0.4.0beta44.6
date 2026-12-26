@@ -789,7 +789,10 @@ private fun PlaceBlock(ui: UiState, t: TrackUi, p: Place, dens: androidx.compose
             if (clip != null && !clip.empty) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(if (loopOn) "Deactivate Loop" else "Activate Loop", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_LOOP, if (loopOn) 0f else 1f) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Crop Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.cropClip(t, p.scene) })
-                if (clip.type == 1) androidx.compose.material3.DropdownMenuItem(text = { Text("Reverse Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_REVERSE, if ((clip.info.getOrNull(18) ?: 0f) > 0.5f) 0f else 1f) })
+                if (clip.type == 1) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Reverse Clip", fontSize = 12.sp) }, onClick = { menu = false; ui.setClip(t, p.scene, Native.C_REVERSE, if ((clip.info.getOrNull(18) ?: 0f) > 0.5f) 0f else 1f) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Slice to New MIDI Track", fontSize = 12.sp, color = Pal.green) }, onClick = { menu = false; ui.clipToSampler(t, p.scene, 2, 0, 16, 0.55f) })
+                }
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Bounce Track", fontSize = 12.sp, color = Pal.orange) }, onClick = { menu = false; ui.bipDlg = intArrayOf(t.id, p.scene) })
             }
             androidx.compose.material3.HorizontalDivider()
