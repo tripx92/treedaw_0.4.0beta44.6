@@ -267,12 +267,12 @@ void Engine::applyCmd(const Cmd& c) {
             break;
         case OP_INST_SAMPLE: {
             SampleData* s = (SampleData*)c.ptr;
-            if (okT(c.a) && trk[c.a].inst && (trk[c.a].inst->type == 5 || trk[c.a].inst->type == 7 || trk[c.a].inst->type == 8)) retire(1, trk[c.a].inst->swapSample(s, c.b)); else retire(1, s);
+            if (okT(c.a) && trk[c.a].inst && (trk[c.a].inst->type == 5 || trk[c.a].inst->type == 7 || trk[c.a].inst->type == 8 || trk[c.a].inst->type == 12)) retire(1, trk[c.a].inst->swapSample(s, c.b)); else retire(1, s);
             break;
         }
         case OP_INST_SLICES: {
             SliceSet* sset = (SliceSet*)c.ptr;
-            if (okT(c.a) && trk[c.a].inst && trk[c.a].inst->type == 5) retire(7, trk[c.a].inst->swapSlices(sset)); else retire(7, sset);
+            if (okT(c.a) && trk[c.a].inst && (trk[c.a].inst->type == 5 || trk[c.a].inst->type == 12)) retire(7, trk[c.a].inst->swapSlices(sset)); else retire(7, sset);
             break;
         }
         case OP_CLIP_TR: {   // c.a трек, c.b слот; ptr = TrSet (передаётся из UI-потока)
@@ -1042,7 +1042,16 @@ bool Engine::setEffect(int t, int slot, int type) { cmd(OP_FX_PUT, t, slot, 0, 0
 bool Engine::setInstrumentSample(int t, const float* in, int frames, int ch, int rate, int root) {
     SampleData* sd = makeSample(in, frames, ch, rate);
     if (!sd) return false;
-    cmd(OP_INST_SAMPLE, t, root, 0, 0, 0, sd); return true;
+    cmd(OP_INST_SAMPLE, t, root, 0, 0, 0, sd);
+    if (okT(t) && trk[t].inst && trk[t].inst->type == 12) {
+        std::vector<int> pts = slicer::slice(sd->l, sd->r, sd->frames, SR, slicer::TRANSIENT, 16, (float)SR * 0.5f, 0.55f);
+        if ((int)pts.size() < 4) pts = slicer::slice(sd->l, sd->r, sd->frames, SR, slicer::REGIONS, 16, (float)SR * 0.5f, 0.55f);
+        SliceSet* ss = new SliceSet();
+        ss->n = std::min((int)pts.size(), slicer::MAX_SLICES);
+        for (int i = 0; i < ss->n; i++) ss->pos[i] = pts[i];
+        cmd(OP_INST_SLICES, t, ss->n, 0, 0, 0, ss);
+    }
+    return true;
 }
 
 int Engine::setInstrumentTable(int t, int slot, const float* mono, int len, int frameSize, int mode, const char* name) {

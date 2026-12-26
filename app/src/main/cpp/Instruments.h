@@ -24,7 +24,7 @@ inline void sampleRelease(SampleData* s) { if (s && s->refs.fetch_sub(1) == 1) d
 /** Позиции слайсов (в кадрах сэмпла) для режима Slice сэмплера. Неизменяемая после передачи в аудио-поток. */
 struct SliceSet { int n = 0; int pos[64] = {}; };
 
-constexpr int INST_COUNT = 8;
+constexpr int INST_COUNT = 13;
 
 struct Instrument {
     float p[16], m[16];

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include "Instruments.h"
+#include "SuperSlicer.h"
 #include "MultiFx.h"
 #include "PureSub.h"
 #include "Genome.h"
@@ -567,6 +568,7 @@ inline Instrument* makeInstrument(int type) {
         case 9: return new GenomeSynth();
         case 10: return new DrumSynth();
         case 11: return new VortexSynth();
+        case 12: return new SuperSlicerInst();
         default: return nullptr;
     }
 }
