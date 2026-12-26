@@ -169,7 +169,9 @@ private val voiceNames = Names.inst
 fun UiState.sessionToJson(): String {
     val root = JSONObject(); root.put("format", "treedaw-1"); root.put("bpm", bpm.toDouble()); root.put("quant", project[1].toInt()); root.put("scenes", sceneCount); root.put("keyRoot", keyRoot); root.put("keyScale", keyScale); root.put("scaleLock", scaleLock)
     root.put("sceneColors", JSONArray().apply { for (s in 0 until sceneCount) put(sceneColors.getOrElse(s) { -1 }) })
-    root.put("master", JSONObject().put("vol", project[10].toDouble()).put("lim", project[14] > 0.5f).put("ceil", project[13].toDouble()).put("clip", project[19] > 0.5f).put("drive", project[52].toDouble()).put("swing", project[53].toDouble()).put("groove", project[54].toInt()).put("gamt", project[55].toDouble()).put("mfx", JSONArray().also { a -> val f = FloatArray(48); Native.masterFx(f); for (x in f) a.put(x.toDouble()) }))
+    root.put("sceneFollowAct", JSONArray().apply { for (s in 0 until sceneCount) put(sceneFollowAct.getOrElse(s) { 0 }) })
+    root.put("sceneFollowBars", JSONArray().apply { for (s in 0 until sceneCount) put(sceneFollowBars.getOrElse(s) { 4 }) })
+    root.put("master", JSONObject().put("vol", project[10].toDouble()).put("lim", project[14] > 0.5f).put("ceil", project[13].toDouble()).put("clip", project[19] > 0.5f).put("drive", project[52].toDouble()).put("swing", project[53].toDouble()).put("groove", project[54].toInt()).put("gamt", project[55].toDouble()).put("xfc", project[56].toInt()).put("mfx", JSONArray().also { a -> val f = FloatArray(48); Native.masterFx(f); for (x in f) a.put(x.toDouble()) }))
     val tr = JSONArray()
     for (t in tracks) {
         val o = JSONObject(); val c = t.cfg
@@ -295,7 +297,9 @@ fun UiState.loadSessionJson(text: String) {
         delay(120)
         setBpm(root.optDouble("bpm", 120.0).toFloat()); setQuant(root.optInt("quant", 5)); sceneCount = max(5, root.optInt("scenes", 8)).coerceAtMost(Native.MAX_SCENES)
         sceneColors = IntArray(Native.MAX_SCENES) { -1 }.also { arrSc -> root.optJSONArray("sceneColors")?.let { ja -> for (i in 0 until minOf(ja.length(), Native.MAX_SCENES)) arrSc[i] = ja.optInt(i, -1) } }
-        root.optJSONObject("master")?.let { m -> setMaster(0, m.optDouble("vol", 0.85).toFloat()); setMaster(3, if (m.optBoolean("lim", true)) 1f else 0f); setMaster(2, m.optDouble("ceil", -0.2).toFloat()); setMaster(8, m.optDouble("drive", 0.0).toFloat()); setMaster(7, if (m.optBoolean("clip", false)) 1f else 0f); setMaster(9, m.optDouble("swing", 50.0).toFloat()); setMaster(10, m.optInt("groove", 0).toFloat()); setMaster(11, m.optDouble("gamt", 0.0).toFloat()) }
+        sceneFollowAct = IntArray(Native.MAX_SCENES) { 0 }.also { a -> root.optJSONArray("sceneFollowAct")?.let { ja -> for (i in 0 until minOf(ja.length(), Native.MAX_SCENES)) a[i] = ja.optInt(i, 0) } }
+        sceneFollowBars = IntArray(Native.MAX_SCENES) { 4 }.also { a -> root.optJSONArray("sceneFollowBars")?.let { ja -> for (i in 0 until minOf(ja.length(), Native.MAX_SCENES)) a[i] = ja.optInt(i, 4).coerceIn(1, 64) } }
+        root.optJSONObject("master")?.let { m -> setMaster(0, m.optDouble("vol", 0.85).toFloat()); setMaster(3, if (m.optBoolean("lim", true)) 1f else 0f); setMaster(2, m.optDouble("ceil", -0.2).toFloat()); setMaster(8, m.optDouble("drive", 0.0).toFloat()); setMaster(7, if (m.optBoolean("clip", false)) 1f else 0f); setMaster(9, m.optDouble("swing", 50.0).toFloat()); setMaster(10, m.optInt("groove", 0).toFloat()); setMaster(11, m.optDouble("gamt", 0.0).toFloat()); setMaster(12, m.optInt("xfc", 0).toFloat()) }
         root.optJSONObject("master")?.optJSONArray("mfx")?.let { a -> for (i in 0 until minOf(a.length(), 48)) { val v = a.optDouble(i).toFloat(); if (i in 0..7) setMfx(0, i, v) else if (i in 16..26) setMfx(1, i - 16, v) } }   // Master Clipper / Limiter
         keyRoot = root.optInt("keyRoot", 5).coerceIn(0, 11); keyScale = root.optInt("keyScale", 1).coerceIn(0, 12); scaleLock = root.optBoolean("scaleLock", true)
         val ta = root.optJSONArray("tracks") ?: JSONArray()

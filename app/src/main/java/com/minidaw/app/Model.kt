@@ -184,6 +184,30 @@ class UiState(val ctx: Context) {
     fun setSceneColor(s: Int, colorIdx: Int) {
         if (s in 0 until Native.MAX_SCENES) sceneColors = sceneColors.copyOf().also { it[s] = colorIdx }
     }
+    var sceneFollowAct by mutableStateOf(IntArray(Native.MAX_SCENES) { 0 })
+    var sceneFollowBars by mutableStateOf(IntArray(Native.MAX_SCENES) { 4 })
+    fun setSceneFollow(s: Int, act: Int, bars: Int) {
+        if (s in 0 until Native.MAX_SCENES) {
+            sceneFollowAct = sceneFollowAct.copyOf().also { it[s] = act.coerceIn(0, 7) }
+            sceneFollowBars = sceneFollowBars.copyOf().also { it[s] = bars.coerceIn(1, 64) }
+        }
+    }
+    fun triggerSceneFollow(s: Int) {
+        val act = sceneFollowAct.getOrElse(s) { 0 }
+        if (act <= 0 || sceneCount <= 0) return
+        val maxS = (sceneCount - 1).coerceAtLeast(0)
+        val next = when (act) {
+            1 -> if (s + 1 <= maxS) s + 1 else 0
+            2 -> if (s - 1 >= 0) s - 1 else maxS
+            3 -> 0
+            4 -> maxS
+            5 -> if (maxS > 0) ((0..maxS).filter { it != s }.random()) else 0
+            6 -> s
+            7 -> -1
+            else -> -1
+        }
+        if (next < 0) stopAll() else { selScene = next; launchScene(next) }
+    }
     var project by mutableStateOf(FloatArray(64))
     // ---- Master Clipper / Limiter: окно плагина, зеркало параметров (0..8 клиппер, 16..27 лимитер) и история метров для графиков
     var busSel by mutableIntStateOf(-1)                // шина в Detail View: -1 нет, 0 Return A, 1 Return B, 2 Master
@@ -289,7 +313,7 @@ class UiState(val ctx: Context) {
             tracks.clear(); harmony.clear(); arr.places.clear(); arr.lanes.clear(); tree.nodes.clear(); tree.on = false; selTrack = -1
             delay(150)
             if (g != projectGen || sessionLoading) return@launch
-            setBpm(120f); sceneCount = 8; sceneColors = IntArray(Native.MAX_SCENES) { -1 }; keyRoot = 5; keyScale = 1
+            setBpm(120f); sceneCount = 8; sceneColors = IntArray(Native.MAX_SCENES) { -1 }; sceneFollowAct = IntArray(Native.MAX_SCENES) { 0 }; sceneFollowBars = IntArray(Native.MAX_SCENES) { 4 }; keyRoot = 5; keyScale = 1
             val a = addTrack(0); val m = addTrack(1)
             delay(250); if (g != projectGen || sessionLoading) return@launch
             syncAll(false)

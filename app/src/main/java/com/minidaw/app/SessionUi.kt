@@ -512,6 +512,28 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
 @Composable
 fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
     val pc = ui.project
+    var followScene by remember { mutableIntStateOf(-1) }
+    var followStartBeat by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(ui.playing, ui.selScene) {
+        if (ui.playing && ui.selScene >= 0) {
+            followScene = ui.selScene
+            followStartBeat = ui.snap[0]
+        } else {
+            followScene = -1
+        }
+    }
+    val fActActive = if (ui.playing && followScene >= 0) ui.sceneFollowAct.getOrElse(followScene) { 0 } else 0
+    val fBarsActive = if (followScene >= 0) ui.sceneFollowBars.getOrElse(followScene) { 4 } else 4
+    val fProgress = if (fActActive > 0) ((ui.snap[0] - followStartBeat) / (fBarsActive * 4f)).coerceIn(0f, 1f) else 0f
+    LaunchedEffect(ui.tick, fActActive, followScene) {
+        if (ui.playing && followScene >= 0 && fActActive > 0) {
+            if (ui.snap[0] - followStartBeat >= fBarsActive * 4f - 0.02f) {
+                val doneScene = followScene
+                followScene = -1
+                ui.triggerSceneFollow(doneScene)
+            }
+        }
+    }
     Column(Modifier.width(colW).fillMaxHeight().padding(start = 1.dp).background(Pal.bg)) {
         Box(Modifier.fillMaxWidth().height(28.dp).padding(bottom = 1.dp).background(Pal.master).pointerInput(Unit) { detectTapGestures(onTap = { ui.openBus(2) }, onDoubleTap = { ui.openBus(2) }) }, contentAlignment = Alignment.CenterStart) { Text(" Master", fontSize = 11.sp, color = Color.Black) }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vs)) {
@@ -534,7 +556,13 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
                                         onLongPress = { ui.selScene = s; colorMenuScene = s }
                                     )
                                 }, contentAlignment = Alignment.CenterStart) {
-                                Text("${s + 1}" + (if (pc[20 + s] > 20f) "  ♩${pc[20 + s].toInt()}" else ""), fontSize = 10.sp, color = txtCol, modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                                val fA = ui.sceneFollowAct.getOrElse(s) { 0 }
+                            val fB = ui.sceneFollowBars.getOrElse(s) { 4 }
+                            val fLbl = if (fA > 0) " →" + listOf("", "Nxt", "Prv", "1st", "Lst", "Rnd", "Agn", "Stp")[fA] + " ${fB}b" else ""
+                            Text("${s + 1}" + (if (pc[20 + s] > 20f) " ♩${pc[20 + s].toInt()}" else "") + fLbl, fontSize = 10.sp, color = txtCol, modifier = Modifier.padding(start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (ui.playing && followScene == s && fA > 0) {
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fProgress).height(2.dp).background(Pal.orange))
+                            }
                             }
                         }
                         androidx.compose.material3.DropdownMenu(expanded = colorMenuScene == s, onDismissRequest = { colorMenuScene = -1 }) {
@@ -574,6 +602,7 @@ fun MasterColumn(ui: UiState, vs: ScrollState, colW: Dp = COL_W) {
                     Knob("A·B", pc[11], when { pc[11] < 0.495f -> "A ${Math.round((0.5f - pc[11]) * 200f)}%"; pc[11] > 0.505f -> "B ${Math.round((pc[11] - 0.5f) * 200f)}%"; else -> "C" }, Pal.orange, { ui.setMaster(1, it) }, default = 0.5f, bipolar = true,
                         edit = NumEdit((pc[11] - 0.5f) * 200f, -100f, 100f, "% (A−/B+)", 0, 10f, 1f, listOf("Center" to { 0f })) { v -> ui.setMaster(1, v / 200f + 0.5f) }, knob = 28.dp)
                 }
+                if (h >= 245.dp) Chooser(listOf("Const Pwr", "Linear", "Additive", "DJ Cut"), pc[56].toInt().coerceIn(0, 3), { ui.setMaster(12, it.toFloat()) }, Modifier.fillMaxWidth().height(16.dp))
                 Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     LongBtn("Lim", pc[14] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.green, { ui.openBus(2, 2) }) { ui.setMaster(3, if (pc[14] > 0.5f) 0f else 1f) }
                     LongBtn("Clp", pc[19] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.orange, { ui.openBus(2, 1) }) { ui.setMaster(7, if (pc[19] > 0.5f) 0f else 1f) }

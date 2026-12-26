@@ -89,6 +89,7 @@ private fun MasterStrip(ui: UiState) {
                 edit = NumEdit((pc[11] - 0.5f) * 200f, -100f, 100f, "% (A−/B+)", 0, 10f, 1f, listOf("Center" to { 0f })) { v -> ui.setMaster(1, v / 200f + 0.5f) }, knob = 28.dp)
             PctKnob("Cue", pc[12], Pal.blue, 0.5f) { ui.setMaster(4, it) }
         }
+        Chooser(listOf("Const Pwr", "Linear", "Additive", "DJ Cut"), pc[56].toInt().coerceIn(0, 3), { ui.setMaster(12, it.toFloat()) }, Modifier.fillMaxWidth().height(18.dp))
         LongBtn("LIMITER", pc[14] > 0.5f, Modifier.fillMaxWidth().height(22.dp), Pal.green, { ui.openBus(2, 2) }) { ui.setMaster(3, if (pc[14] > 0.5f) 0f else 1f) }
         LongBtn("CLIPPER", pc[19] > 0.5f, Modifier.fillMaxWidth().height(22.dp), Pal.orange, { ui.openBus(2, 1) }) { ui.setMaster(7, if (pc[19] > 0.5f) 0f else 1f) }
         if (pc[19] > 0.5f) Knob("Drive", pc[52] / 18f, String.format(java.util.Locale.US, "%.1f dB", pc[52]), Pal.orange, { ui.setMaster(8, Math.round(it * 180f) / 10f) }, default = 0f,

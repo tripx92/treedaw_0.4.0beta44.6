@@ -195,19 +195,37 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
         // ---- компактная панель инструментов пиано-ролла
         Row(Modifier.fillMaxWidth().background(Pal.panel).padding(horizontal = 4.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!readOnly) {
-                Btn("DRAW", mode == 0, Modifier.width(50.dp).height(26.dp), Pal.orange) { mode = 0; sel.clear() }
-                Btn("SELECT", mode == 1, Modifier.width(58.dp).height(26.dp), Pal.blue) { mode = 1 }
+                Btn("DRAW", mode == 0, Modifier.width(50.dp).height(22.dp), Pal.orange) { mode = 0; sel.clear() }
+                Btn("SELECT", mode == 1, Modifier.width(58.dp).height(22.dp), Pal.blue) { mode = 1 }
                 Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
             }
-            Btn("FOLD", fold, Modifier.width(44.dp).height(26.dp), Pal.green) { fold = !fold }
-            Btn("SCALE", scaleOnly, Modifier.width(52.dp).height(26.dp), Pal.green) { scaleOnly = !scaleOnly }
-            Btn("VEL", laneMode == 1, Modifier.width(38.dp).height(26.dp), Pal.yellow) { laneMode = if (laneMode == 1) 0 else 1 }
-            Btn("PROB", laneMode == 2, Modifier.width(44.dp).height(26.dp), Pal.blue) { laneMode = if (laneMode == 2) 0 else 2 }
-            if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(50.dp).height(26.dp), Pal.orange) { toolsOpen = !toolsOpen }
+            Btn("FOLD", fold, Modifier.width(44.dp).height(22.dp), Pal.green) { fold = !fold }
+            Btn("SCALE", scaleOnly, Modifier.width(52.dp).height(22.dp), Pal.green) { scaleOnly = !scaleOnly }
+            Btn("VEL", laneMode == 1, Modifier.width(38.dp).height(22.dp), Pal.yellow) { laneMode = if (laneMode == 1) 0 else 1 }
+            Btn("PROB", laneMode == 2, Modifier.width(44.dp).height(22.dp), Pal.blue) { laneMode = if (laneMode == 2) 0 else 2 }
+            if (!readOnly) Btn("TOOLS", toolsOpen, Modifier.width(50.dp).height(22.dp), Pal.orange) { toolsOpen = !toolsOpen }
             Box(Modifier.width(1.dp).height(18.dp).background(Pal.line))
-            Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(26.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
+            Btn("LOCK", ui.scaleLock, Modifier.width(44.dp).height(22.dp), Pal.green) { ui.scaleLock = !ui.scaleLock }
             if (!readOnly) {
-                Btn("FIT", false, Modifier.width(36.dp).height(28.dp)) { for (i in notes.indices) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0], nn[1], snapPitch(nn[2].toInt()).toFloat(), nn[3]) }; commit() }
+                Btn("FIT", false, Modifier.width(34.dp).height(22.dp)) { for (i in notes.indices) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0], nn[1], snapPitch(nn[2].toInt()).toFloat(), nn[3], nn[4], nn[5]) }; commit() }
+                Btn("Legato", false, Modifier.width(48.dp).height(22.dp), Pal.orange) {
+                    val idx = selOrAll().sortedBy { notes[it][0] }
+                    for (k in idx.indices) {
+                        val i = idx[k]; val nn = notes[i]
+                        val nextStart = if (k + 1 < idx.size) notes[idx[k + 1]][0] else len
+                        val newDur = (nextStart - nn[0]).coerceAtLeast(0.0625f)
+                        notes[i] = floatArrayOf(nn[0], newDur, nn[2], nn[3], nn[4], nn[5])
+                    }
+                    commit()
+                }
+                Btn("÷2", false, Modifier.width(30.dp).height(22.dp)) {
+                    for (i in selOrAll()) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0] * 0.5f, (nn[1] * 0.5f).coerceAtLeast(0.0625f), nn[2], nn[3], nn[4], nn[5]) }
+                    commit()
+                }
+                Btn("×2", false, Modifier.width(30.dp).height(22.dp)) {
+                    for (i in selOrAll()) { val nn = notes[i]; notes[i] = floatArrayOf(nn[0] * 2f, nn[1] * 2f, nn[2], nn[3], nn[4], nn[5]) }
+                    commit()
+                }
                 if (mode == 1) {
                     Btn("ALL", false, Modifier.width(36.dp).height(28.dp)) { sel.clear(); sel.addAll(notes.indices.toList()) }
                     if (sel.isNotEmpty()) {

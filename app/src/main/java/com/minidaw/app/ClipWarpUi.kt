@@ -708,6 +708,15 @@ private fun SceneParams(ui: UiState, s: Int) {
                 Box(Modifier.size(18.dp).background(Pal.trackColor(ci), RoundedCornerShape(3.dp)).border(if (scColIdx == ci) 2.dp else 0.dp, Color.White, RoundedCornerShape(3.dp)).clickable { ui.setSceneColor(s, ci) })
             }
         }
+        val fAct = ui.sceneFollowAct.getOrElse(s) { 0 }
+        val fBars = ui.sceneFollowBars.getOrElse(s) { 4 }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Follow", color = Pal.dim, fontSize = 10.sp, modifier = Modifier.width(42.dp))
+            Chooser(listOf("Off", "Next", "Prev", "First", "Last", "Random", "Again", "Stop"), fAct, { ui.setSceneFollow(s, it, fBars) }, Modifier.width(86.dp).height(22.dp), if (fAct > 0) Pal.orange else Pal.btn)
+            for (bOpt in intArrayOf(1, 2, 4, 8, 16)) {
+                Btn("${bOpt}b", fAct > 0 && fBars == bOpt, Modifier.width(28.dp).height(22.dp), Pal.green) { ui.setSceneFollow(s, if (fAct == 0) 1 else fAct, bOpt) }
+            }
+        }
     }
 }
 
