@@ -122,7 +122,7 @@ public:
         if (id >= 264 && id < 328) {
             int sl = activeSlot.load(); SampleData* s = smp[sl]; SliceSet* ss = slc[sl];
             int idx = id - 264;
-            if (!s || s->frames < 16 || !ss || idx >= ss->n) return -1f;
+            if (!s || s->frames < 16 || !ss || idx >= ss->n) return -1.f;
             return (float)ss->pos[idx] / (float)s->frames;
         }
         return (id >= 0 && id < 160) ? ext[id] : 0.f;
