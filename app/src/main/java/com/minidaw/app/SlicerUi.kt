@@ -290,3 +290,19 @@ fun SlicerPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
         }
     }
 }
+
+@Composable
+fun SlicerFull(ui: UiState, t: TrackUi, onClose: () -> Unit) {
+    val bindCol = if (ui.modBind >= 0) MOD_COLORS[ui.modBind] else null
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = wideDialogProperties(dismissOnClickOutside = false)) {
+        Column(Modifier.fillMaxSize().background(Pal.bg).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("SLICER · ${t.name}", color = Pal.orange, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Btn(L("Закрыть", "Close"), false, Modifier.width(88.dp).height(26.dp)) { onClose() }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Pal.panel).border(1.dp, Pal.line, RoundedCornerShape(4.dp)).padding(8.dp)) {
+                SlicerPanel(ui, t, bindCol)
+            }
+        }
+    }
+}

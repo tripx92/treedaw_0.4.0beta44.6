@@ -248,7 +248,7 @@ private fun DeviceCard(
         // Верхняя полоса акцента устройства в стиле Ableton Live 11
         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(1.dp)).background(if (power == false) Pal.dim else accent))
         // заголовок в стиле Ableton: кружок-активатор слева, сворачивание ▼, название, затем элементы шапки
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.panel2).border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(3.dp)).background(Pal.panel2).border(0.5.dp, Pal.line, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (power != null) Box(Modifier.size(13.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (power) Pal.orange else Pal.btn).border(1.dp, Pal.line, androidx.compose.foundation.shape.CircleShape).pointerHoverIcon(Cursors.hand).clickable(onClick = onPower))
             else Box(Modifier.width(3.dp).height(14.dp).background(accent))
             if (collapsible) {
@@ -260,7 +260,9 @@ private fun DeviceCard(
             if (title.isNotEmpty()) Text(title, color = if (power == false) Pal.dim else Pal.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             header()
         }
-        content()
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            content()
+        }
     }
 }
 
@@ -1218,6 +1220,8 @@ private fun InstCard(ui: UiState, t: TrackUi) {
             }
         } else if (t.instType == 11) {
             VortexFull(ui, t) { full = false }
+        } else if (t.instType == 12) {
+            SlicerFull(ui, t) { full = false }
         } else {
             WavetableFull(ui, t) { full = false }
         }
@@ -1234,7 +1238,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
         Chooser(Names.inst, t.instType, { ui.setInstType(t, it) }, Modifier.width(116.dp))
-        if (t.instType == 5 || t.instType == 7 || t.instType == 11) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
+        if (t.instType == 5 || t.instType == 7 || t.instType == 11 || t.instType == 12) Btn("Expand ⤢", false, Modifier.width(78.dp).height(26.dp), Pal.green) { full = true }
     }) {
         when (t.instType) {
             5 -> SamplerPanel(ui, t, bindCol)
@@ -1515,7 +1519,7 @@ fun DeviceRack(ui: UiState, t: TrackUi) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Max)
+            Modifier.fillMaxWidth().height(206.dp)
                 .mouseButtons(onWheel = { dy, _ ->
                     if (MouseMods.shift || rackScroll.maxValue > 0) {
                         rackScope.launch { rackScroll.scrollTo((rackScroll.value + dy * 70f).roundToInt().coerceIn(0, rackScroll.maxValue)) }

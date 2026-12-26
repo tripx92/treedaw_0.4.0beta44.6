@@ -275,7 +275,7 @@ fun ArrangeView(ui: UiState) {
             }).horizontalScroll(hs)) {
                 val totalW = (a.end() * a.zoom).dp
                 Column(Modifier.width(totalW).fillMaxHeight()) {
-                    Ruler(ui, totalW)
+                    Ruler(ui, totalW, hs, wheelScope)
                     Column(Modifier.weight(1f).verticalScroll(ui.arrVs)) {
                         for (t in vis) {
                             TrackRow(ui, t, dens)
@@ -287,8 +287,14 @@ fun ArrangeView(ui: UiState) {
                     }
                 }
                 Canvas(Modifier.width(totalW).fillMaxHeight()) {
-                    ui.tick; val x = ui.snap[0] * a.zoom * dens.density
-                    if (a.loopOn && a.loopE > a.loopS) drawRect(Pal.orange.copy(alpha = 0.07f), Offset(a.loopS * a.zoom * dens.density, 0f), Size((a.loopE - a.loopS) * a.zoom * dens.density, size.height))
+                    ui.tick; val ppb = a.zoom * dens.density; val x = ui.snap[0] * ppb
+                    if (a.loopOn && a.loopE > a.loopS) drawRect(Pal.orange.copy(alpha = 0.07f), Offset(a.loopS * ppb, 0f), Size((a.loopE - a.loopS) * ppb, size.height))
+                    if (a.selEnd > a.selStart + 1e-4f) {
+                        val sx = a.selStart * ppb; val sw = (a.selEnd - a.selStart) * ppb
+                        drawRect(Pal.blue.copy(alpha = 0.14f), Offset(sx, 0f), Size(sw, size.height))
+                        drawLine(Pal.blue.copy(alpha = 0.9f), Offset(sx, 0f), Offset(sx, size.height), 1.5f)
+                        drawLine(Pal.blue.copy(alpha = 0.9f), Offset(sx + sw, 0f), Offset(sx + sw, size.height), 1.5f)
+                    }
                     drawLine(Pal.red, Offset(x, 0f), Offset(x, size.height), 2f)
                 }
             }
@@ -449,17 +455,32 @@ internal fun fmtGridLabel(b: Float, unit: Float): String {
 internal fun fmtSec(b: Float, bpm: Float): String = String.format(java.util.Locale.US, "%.2f sec", max(0f, b) * 60f / max(1f, bpm))
 
 @Composable
-private fun Ruler(ui: UiState, totalW: androidx.compose.ui.unit.Dp) {
+private fun Ruler(ui: UiState, totalW: androidx.compose.ui.unit.Dp, hs: ScrollState, wheelScope: kotlinx.coroutines.CoroutineScope) {
     val a = ui.arr; val dens = LocalDensity.current
     var cueMenu by remember { mutableStateOf<Cue?>(null) }
-    var loopDrag by remember { mutableStateOf(false) }
+    var loopMode by remember { mutableIntStateOf(0) } // 0=zoom/pan, 1=loopL, 2=loopR, 3=loopMove, 4=loopNew
     var loopAnchor by remember { mutableFloatStateOf(0f) }
+    var loopLen0 by remember { mutableFloatStateOf(4f) }
+    var zoomBeat0 by remember { mutableFloatStateOf(0f) }
     fun hitCue(x: Float): Cue? = a.cues.firstOrNull { kotlin.math.abs(it.beat * a.zoom * dens.density - x) < 14f * dens.density }
-    fun inLoopRow(y: Float) = y > (RULER.value - 10f) * dens.density
-    fun snapB(x: Float): Float { val g = if (a.snap > 0f && a.snap < 1f) a.snap else if (a.snap >= 1f) a.snap else 0.25f; return max(0f, ((x / dens.density / a.zoom) / g).roundToInt() * g) }
+    fun inLoopRow(y: Float) = y > (RULER.value - 14f) * dens.density
+    fun snapB(x: Float): Float { val g = if (a.snap > 0f) a.snap else 0.25f; return max(0f, ((x / dens.density / a.zoom) / g).roundToInt() * g) }
     Box(Modifier.width(totalW).height(RULER)) {
     Canvas(Modifier.fillMaxSize().background(Pal.panel)
-        .mouseButtons(onSecondary = { o -> if (inLoopRow(o.y)) { a.loopOn = !a.loopOn; ui.arrLoopPush() } else { cueMenu = hitCue(o.x) } })
+        .mouseButtons(
+            onSecondary = { o -> if (inLoopRow(o.y)) { a.loopOn = !a.loopOn; ui.arrLoopPush() } else { cueMenu = hitCue(o.x) } },
+            onWheel = { dy, pos ->
+                val old = a.zoom; val nz = (old * (if (dy < 0f) 1.18f else 1f / 1.18f)).coerceIn(4f, 160f)
+                if (nz != old) {
+                    val viewX = pos.x - hs.value
+                    val beat = pos.x / dens.density / old
+                    a.zoom = nz
+                    val tgt = (beat * nz * dens.density - viewX).roundToInt().coerceAtLeast(0)
+                    wheelScope.launch { withFrameNanos { }; hs.scrollTo(tgt) }
+                }
+                true
+            }
+        )
         .pointerInput(a.zoom) {
             detectTapGestures(onTap = { o ->
                     if (inLoopRow(o.y)) { if (a.loopE > a.loopS) { a.loopOn = !a.loopOn; ui.arrLoopPush() } }
@@ -468,19 +489,53 @@ private fun Ruler(ui: UiState, totalW: androidx.compose.ui.unit.Dp) {
                 onDoubleTap = { o -> if (!inLoopRow(o.y)) { val b = (o.x / dens.density / a.zoom).let { x -> if (a.snap > 0f) (x / a.snap).roundToInt() * a.snap else x }
                     if (hitCue(o.x) == null) { a.cues.add(Cue(max(0f, b), "Cue ${a.cues.size + 1}")) } } })
         }
-        .pointerInput(a.zoom) {
+        .pointerInput(Unit) {
             detectDragGestures(onDragStart = { o ->
-                    if (inLoopRow(o.y)) { loopDrag = true; loopAnchor = snapB(o.x); a.loopS = loopAnchor; a.loopE = loopAnchor + 0.25f }
-                    else { loopDrag = false; val b = o.x / dens.density / a.zoom; a.selStart = b; a.selEnd = b } },
-                onDragEnd = { if (loopDrag) { loopDrag = false; a.loopOn = true; ui.arrLoopPush() } },
-                onDragCancel = { loopDrag = false }) { ch, _ ->
+                    if (inLoopRow(o.y)) {
+                        val ppb = a.zoom * dens.density
+                        val lx = a.loopS * ppb; val rx = a.loopE * ppb
+                        val edge = 12f * dens.density
+                        if (a.loopE > a.loopS + 0.1f && kotlin.math.abs(o.x - lx) <= edge) {
+                            loopMode = 1
+                        } else if (a.loopE > a.loopS + 0.1f && kotlin.math.abs(o.x - rx) <= edge) {
+                            loopMode = 2
+                        } else if (a.loopE > a.loopS + 0.1f && o.x > lx && o.x < rx) {
+                            loopMode = 3; loopAnchor = snapB(o.x) - a.loopS; loopLen0 = a.loopE - a.loopS
+                        } else {
+                            loopMode = 4; loopAnchor = snapB(o.x); a.loopS = loopAnchor; a.loopE = loopAnchor + 0.25f
+                        }
+                    } else {
+                        loopMode = 0
+                        zoomBeat0 = o.x / dens.density / a.zoom
+                    }
+                },
+                onDragEnd = { if (loopMode > 0) { loopMode = 0; a.loopOn = true; ui.arrLoopPush() } },
+                onDragCancel = { loopMode = 0 }) { ch, drag ->
                 ch.consume()
-                if (loopDrag) { val b = snapB(ch.position.x); a.loopS = min(loopAnchor, b); a.loopE = max(max(loopAnchor, b), a.loopS + 0.25f); a.loopOn = true }
-                else { val b = ch.position.x / dens.density / a.zoom
-                    if (b >= a.selStart) a.selEnd = b else { a.selEnd = a.selStart; a.selStart = b } }
+                when (loopMode) {
+                    1 -> { val b = snapB(ch.position.x); a.loopS = min(b, a.loopE - 0.25f); a.loopOn = true }
+                    2 -> { val b = snapB(ch.position.x); a.loopE = max(b, a.loopS + 0.25f); a.loopOn = true }
+                    3 -> { val ns = max(0f, snapB(ch.position.x) - loopAnchor); a.loopS = ns; a.loopE = ns + loopLen0; a.loopOn = true }
+                    4 -> { val b = snapB(ch.position.x); a.loopS = min(loopAnchor, b); a.loopE = max(max(loopAnchor, b), a.loopS + 0.25f); a.loopOn = true }
+                    else -> {
+                        if (kotlin.math.abs(drag.y) > 0.2f) {
+                            val old = a.zoom
+                            val viewX = ch.position.x - hs.value
+                            val nz = (old * (1f + drag.y * 0.008f)).coerceIn(4f, 160f)
+                            if (nz != old) {
+                                a.zoom = nz
+                                val tgt = (zoomBeat0 * nz * dens.density - viewX).roundToInt().coerceAtLeast(0)
+                                wheelScope.launch { hs.scrollTo(tgt) }
+                            }
+                        }
+                        if (kotlin.math.abs(drag.x) > 0.2f) {
+                            wheelScope.launch { hs.scrollTo((hs.value - drag.x).roundToInt().coerceAtLeast(0)) }
+                        }
+                    }
+                }
             }
         }) {
-        val d = dens.density; val ppb = a.zoom * d; val beats = size.width / ppb; val h = size.height; val loopY = h - 9f * d
+        val d = dens.density; val ppb = a.zoom * d; val beats = size.width / ppb; val h = size.height; val loopY = h - 13f * d
         drawRect(Pal.orange.copy(alpha = 0.18f), Offset(a.selStart * ppb, 0f), Size((a.selEnd - a.selStart) * ppb, loopY))
         if (a.punchOn) { drawRect(Pal.red.copy(alpha = 0.22f), Offset(a.punchIn * ppb, 0f), Size((a.punchOut - a.punchIn) * ppb, loopY))
             drawLine(Pal.red, Offset(a.punchIn * ppb, 0f), Offset(a.punchIn * ppb, h), 3f); drawLine(Pal.red, Offset(a.punchOut * ppb, 0f), Offset(a.punchOut * ppb, h), 3f) }
@@ -537,10 +592,15 @@ private fun TrackRow(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.Den
                 if (sc >= 0) { var b = o.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap; ui.arrAddClipAt(t, sc, b) }
             })
         }) {
-        if (a.tool == 0 || a.tool == 1) Box(Modifier.fillMaxSize().pointerInput(t.id, a.zoom, a.snap) {   // Time Selection: протяжка диапазона по любой дорожке
-            detectDragGestures(onDragStart = { o -> var b = o.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap; a.selStart = b; a.selEnd = b }) { ch, _ ->
-                ch.consume(); var b = ch.position.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap
-                if (b >= a.selStart) a.selEnd = b else { a.selEnd = a.selStart; a.selStart = b }
+        if (a.tool == 0 || a.tool == 1) Box(Modifier.fillMaxSize().pointerInput(t.id, a.zoom, a.snap) {   // Сквозное выделение диапазона по всем дорожкам
+            var anchor = 0f
+            detectDragGestures(onDragStart = { o ->
+                a.selPlace = null
+                var b = max(0f, o.x / dens.density / a.zoom); if (a.snap > 0f && !MouseMods.shift) b = (b / a.snap).roundToInt() * a.snap
+                anchor = b; a.selStart = b; a.selEnd = b
+            }) { ch, _ ->
+                ch.consume(); var b = max(0f, ch.position.x / dens.density / a.zoom); if (a.snap > 0f && !MouseMods.shift) b = (b / a.snap).roundToInt() * a.snap
+                a.selStart = min(anchor, b); a.selEnd = max(anchor, b)
             }
         })
         if (a.tool == 3) Box(Modifier.fillMaxSize().pointerInput(t.id, a.zoom) {   // Draw Mode (✎): протяжка рисует клип нужной длины
