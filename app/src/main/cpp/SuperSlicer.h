@@ -104,6 +104,27 @@ public:
         if (id == 150) return (float)curStep.load();
         if (id >= 152 && id < 156) { int k = id - 152; return smp[k] ? (float)smp[k]->frames : 0.f; }
         if (id >= 156 && id < 160) { int k = id - 156; return slc[k] ? (float)slc[k]->n : 0.f; }
+        if (id >= 200 && id < 264) {
+            int sl = activeSlot.load(); SampleData* s = smp[sl];
+            if (!s || s->frames < 64) return 0.f;
+            int bin = id - 200;
+            int a = (int)((long long)bin * s->frames / 64);
+            int b = std::min(s->frames, std::max(a + 1, (int)((long long)(bin + 1) * s->frames / 64)));
+            int step = std::max(1, (b - a) / 16);
+            float pk = 0.f;
+            for (int i = a; i < b; i += step) {
+                float v = std::fabs(s->l[i]);
+                if (s->r) v = std::max(v, std::fabs(s->r[i]));
+                if (v > pk) pk = v;
+            }
+            return pk;
+        }
+        if (id >= 264 && id < 328) {
+            int sl = activeSlot.load(); SampleData* s = smp[sl]; SliceSet* ss = slc[sl];
+            int idx = id - 264;
+            if (!s || s->frames < 16 || !ss || idx >= ss->n) return -1f;
+            return (float)ss->pos[idx] / (float)s->frames;
+        }
         return (id >= 0 && id < 160) ? ext[id] : 0.f;
     }
     void noteOn(int note, float vel) override {
