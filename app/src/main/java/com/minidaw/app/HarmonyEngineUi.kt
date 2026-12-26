@@ -265,6 +265,10 @@ fun UiState.captureMidi() {
     val s = when { sel in 0 until sceneCount && t.clips[sel].empty -> sel; else -> (0 until sceneCount).firstOrNull { t.clips[it].empty } ?: sel.coerceAtLeast(0) }
     hist.purge("c:${t.id}:$s:"); Native.setClipNotes(t.id, s, buf.copyOf(n * 4), n, len[0])
     t.clips[s].name = "Capture ${s + 1}"; selTrack = t.id; selScene = s
-    scope.launch { delay(120); refreshClips(); noteRev++ }
+    showDetail = true; detailTab = 1
+    scope.launch {
+        delay(120); refreshClips(); noteRev++
+        Native.c(Native.OP_LAUNCH, t.id, s, 0)
+    }
     message = L("Захвачено $n нот → ${t.name}, сцена ${s + 1}", "Captured $n notes → ${t.name}, scene ${s + 1}")
 }
