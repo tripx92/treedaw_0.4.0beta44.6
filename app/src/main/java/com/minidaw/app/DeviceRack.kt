@@ -1229,6 +1229,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
         7 -> 492.dp
         9 -> 446.dp
         11 -> 512.dp
+        12 -> 500.dp
         else -> max(292, cols * 56 + 26).dp
     }
     DeviceCard(Names.inst.getOrElse(t.instType) { "Instrument" }, Pal.orange, Modifier.width(cardW), header = {
@@ -1240,6 +1241,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
             7 -> WavetableMiniPanel(ui, t, bindCol)
             9 -> GenomePanel(ui, t, bindCol)
             11 -> VortexPanel(ui, t, bindCol)
+            12 -> SlicerPanel(ui, t, bindCol)
             else -> RichInstPanel(ui, t, bindCol)
         }
     }
