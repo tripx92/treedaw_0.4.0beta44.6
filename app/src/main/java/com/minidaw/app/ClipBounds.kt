@@ -78,7 +78,7 @@ fun ClipToolbar(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         ui.tick
         val pr = if (t.playing == s) ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 4] else -1f
         val here = if (ClipGrid.cursor >= 0f) ClipGrid.cursor else if (pr >= 0f) pr * max(0.25f, clip.lenBeats) else -1f
-        @Composable fun setBtn(en: Boolean, apply: (Float) -> Unit) = Box(Modifier.width(30.dp).height(36.dp).clip(RoundedCornerShape(3.dp)).background(Pal.btn)
+        @Composable fun setBtn(en: Boolean, apply: (Float) -> Unit) = Box(Modifier.width(26.dp).height(24.dp).clip(RoundedCornerShape(3.dp)).background(Pal.btn)
             .pointerInput(en, here) { if (en) detectTapGestures { if (here >= 0f) apply((Math.round(here * 4f) / 4f)) else ui.message = L("Поставьте курсор тапом по волне или запустите клип", "Tap the wave to place the cursor or play the clip") } }, contentAlignment = Alignment.Center) {
             Text("Set", fontSize = 10.sp, color = if (en) Pal.text else Pal.dim)
         }
@@ -89,10 +89,10 @@ fun ClipToolbar(ui: UiState, t: TrackUi, s: Int, clip: ClipUi) {
         Plate("End ◀", bbsText(le), true, Pal.blue, { dlg = true }) { d -> applyBounds(ui, t, s, clip, st, ls, le + d) }
         setBtn(true) { v -> applyBounds(ui, t, s, clip, st, ls, v) }
         Text("Grid", color = Pal.dim, fontSize = 10.sp)
-        Chooser(ClipGrid.NAMES, ClipGrid.idx, { ClipGrid.idx = it }, Modifier.width(70.dp).height(28.dp))
-        Btn("∿ Env", EnvUi.open, Modifier.width(60.dp).height(28.dp), Pal.orange) { EnvUi.open = !EnvUi.open }
-        Btn("Snap", ClipGrid.snap, Modifier.width(48.dp).height(28.dp), Pal.orange) { ClipGrid.snap = !ClipGrid.snap }
-        if (clip.type == 1) Box(Modifier.width(72.dp).height(28.dp).clip(RoundedCornerShape(3.dp)).background(if (ClipGrid.warpEdit) Pal.yellow else Pal.btn)
+        Chooser(ClipGrid.NAMES, ClipGrid.idx, { ClipGrid.idx = it }, Modifier.width(70.dp).height(22.dp))
+        Btn("∿ Env", EnvUi.open, Modifier.width(60.dp).height(22.dp), Pal.orange) { EnvUi.open = !EnvUi.open }
+        Btn("Snap", ClipGrid.snap, Modifier.width(48.dp).height(22.dp), Pal.orange) { ClipGrid.snap = !ClipGrid.snap }
+        if (clip.type == 1) Box(Modifier.width(72.dp).height(22.dp).clip(RoundedCornerShape(3.dp)).background(if (ClipGrid.warpEdit) Pal.yellow else Pal.btn)
             .pointerInput(Unit) { detectTapGestures { ClipGrid.warpEdit = !ClipGrid.warpEdit } }, contentAlignment = Alignment.Center) {
             Text("▼ WARP", fontSize = 11.sp, color = if (ClipGrid.warpEdit) Color.Black else Pal.dim)
         }
