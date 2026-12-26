@@ -505,14 +505,14 @@ private fun Ruler(ui: UiState, totalW: androidx.compose.ui.unit.Dp) {
         for (c in a.cues) { val x = c.beat * ppb; val fl = Path(); fl.moveTo(x, 0f); fl.lineTo(x + 9f * d, 4f * d); fl.lineTo(x, 8f * d); fl.close()
             drawLine(Pal.yellow, Offset(x, 0f), Offset(x, h), 2f); drawPath(fl, Pal.yellow) }
     }
-    Box(Modifier.width(totalW).height(0.dp)) {
+    run {
         var unit = 64f
         for (u in floatArrayOf(0.25f, 0.5f, 1f, 2f, 4f, 8f, 16f, 32f, 64f)) { unit = u; if (u * a.zoom >= 56f) break }
         var k = 0
         while (k * unit <= a.end()) {
             val b = k * unit; val xDp = (b * a.zoom + 3f).dp
-            Text(fmtGridLabel(b, unit), color = Pal.text, fontSize = 9.sp, maxLines = 1, modifier = Modifier.offset(x = xDp, y = (-RULER + 12.dp)))
-            Text(fmtSec(b, ui.bpm), color = Pal.dim, fontSize = 8.sp, maxLines = 1, modifier = Modifier.offset(x = xDp, y = (-RULER + 21.dp)))
+            Text(fmtGridLabel(b, unit), color = Pal.text, fontSize = 9.sp, maxLines = 1, modifier = Modifier.offset(x = xDp, y = 2.dp))
+            Text(fmtSec(b, ui.bpm), color = Pal.dim, fontSize = 8.sp, maxLines = 1, modifier = Modifier.offset(x = xDp, y = 14.dp))
             k++
         }
     }
@@ -537,7 +537,7 @@ private fun TrackRow(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.Den
                 if (sc >= 0) { var b = o.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap; ui.arrAddClipAt(t, sc, b) }
             })
         }) {
-        if (a.tool == 1) Box(Modifier.fillMaxSize().pointerInput(a.zoom) {   // Time Selection: протяжка диапазона по любой дорожке
+        if (a.tool == 0 || a.tool == 1) Box(Modifier.fillMaxSize().pointerInput(t.id, a.zoom, a.snap) {   // Time Selection: протяжка диапазона по любой дорожке
             detectDragGestures(onDragStart = { o -> var b = o.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap; a.selStart = b; a.selEnd = b }) { ch, _ ->
                 ch.consume(); var b = ch.position.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap
                 if (b >= a.selStart) a.selEnd = b else { a.selEnd = a.selStart; a.selStart = b }
@@ -569,7 +569,7 @@ private fun TrackRow(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.Den
         })
         Canvas(Modifier.fillMaxSize()) {   // сетка
             val d = dens.density; val ppb = a.zoom * d; val totalBeats = size.width / ppb
-            val showBeat = ppb >= 18f * d; val show16 = ppb / 4f >= 12f * d; val shadeBeat = ppb >= 60f * d
+            val showBeat = ppb >= 12f * d; val show16 = ppb / 4f >= 9f * d; val shadeBeat = false
             if (!showBeat) {   // далеко: чередуем тёмные / светлые такты
                 var bar = 1
                 while (bar * 4f <= totalBeats) { drawRect(Color.Black.copy(alpha = 0.06f), Offset(bar * 4f * ppb, 0f), Size(4f * ppb, size.height)); bar += 2 }
@@ -582,9 +582,17 @@ private fun TrackRow(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.Den
                 val bar = i % 16 == 0; val bt = i % 4 == 0
                 if (bar || (bt && showBeat) || (!bt && show16)) {
                     val x = i * 0.25f * ppb
-                    drawLine(Pal.line.copy(alpha = if (bar) 0.85f else if (bt) 0.45f else 0.22f), Offset(x, 0f), Offset(x, size.height), if (bar) 1.5f else 1f)
+                    drawLine(Color.Black.copy(alpha = if (bar) 0.36f else if (bt) 0.16f else 0.08f), Offset(x, 0f), Offset(x, size.height), if (bar) 1.5f else 1f)
                 }
                 i++
+            }
+        }
+        if (a.selEnd > a.selStart + 1e-4f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val ppb = a.zoom * dens.density; val sx = a.selStart * ppb; val sw = (a.selEnd - a.selStart) * ppb
+                drawRect(Pal.blue.copy(alpha = if (ui.selTrack == t.id) 0.28f else 0.12f), Offset(sx, 0f), Size(sw, size.height))
+                drawLine(Pal.blue.copy(alpha = 0.85f), Offset(sx, 0f), Offset(sx, size.height), 1.5f)
+                drawLine(Pal.blue.copy(alpha = 0.85f), Offset(sx + sw, 0f), Offset(sx + sw, size.height), 1.5f)
             }
         }
         for (p in a.places.filter { it.track == t.id }) PlaceBlock(ui, t, p, dens)

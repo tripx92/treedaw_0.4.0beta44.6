@@ -43,8 +43,8 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
     val arrPlace = if (ui.tab == 1) ui.arr.selPlace else null
 
     Column(
-        modifier.width(224.dp).fillMaxHeight().background(Pal.panel).border(0.5.dp, Pal.line).padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier.width(156.dp).fillMaxHeight().background(Pal.panel).border(0.5.dp, Pal.line).padding(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         // Шапка инспектора
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -52,14 +52,14 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
             Btn("◂", false, Modifier.size(20.dp)) { open = false }
         }
 
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (t == null) {
                 Text(L("Выберите дорожку или клип", "Select a track or clip"), color = Pal.dim, fontSize = 11.sp)
             } else {
                 // 1. Карточка дорожки (Track Inspector)
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
-                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -74,18 +74,18 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                         )
                         Text(if (t.isInst) "MIDI" else if (t.isGroup) "GRP" else "AUD", color = Pal.dim, fontSize = 9.sp)
                     }
-                    Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Btn("M", t.cfg[7] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (t.cfg[7] > 0.5f) 0f else 1f) }
                         Btn("S", t.cfg[8] > 0.5f, Modifier.weight(1f).fillMaxHeight(), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (t.cfg[8] > 0.5f) 0f else 1f) }
                         if (!t.isGroup) Btn("R", t.armed, Modifier.weight(1f).fillMaxHeight(), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Knob("Volume", t.cfg[3], faderDb(t.cfg[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, knob = 40.dp)
-                        Knob("Pan", (t.cfg[4] + 1f) / 2f, panText(t.cfg[4]), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true, knob = 40.dp)
+                        Knob("Volume", t.cfg[3], faderDb(t.cfg[3]) + " dB", Pal.green, { ui.setTrack(t, Native.T_VOL, it) }, default = 0.85f, knob = 26.dp)
+                        Knob("Pan", (t.cfg[4] + 1f) / 2f, panText(t.cfg[4]), Pal.green, { ui.setTrack(t, Native.T_PAN, it * 2f - 1f) }, default = 0.5f, bipolar = true, knob = 26.dp)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Knob("Send A", t.cfg[5], "${(t.cfg[5] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f, knob = 38.dp)
-                        Knob("Send B", t.cfg[6], "${(t.cfg[6] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f, knob = 38.dp)
+                        Knob("Send A", t.cfg[5], "${(t.cfg[5] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDA, it) }, default = 0f, knob = 26.dp)
+                        Knob("Send B", t.cfg[6], "${(t.cfg[6] * 100f).roundToInt()}%", Pal.blue, { ui.setTrack(t, Native.T_SENDB, it) }, default = 0f, knob = 26.dp)
                     }
                     if (!t.isGroup) {
                         val ms = t.cfg[173].roundToInt()
@@ -102,7 +102,7 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                 // 1b. Device Macros & Modulators (M1..M4 с мгновенной привязкой '→')
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
-                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                        .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +130,7 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                                             ui.setMod(t, slot, paramIdx, x)
                                         },
                                         default = 0f,
-                                        knob = 36.dp
+                                        knob = 26.dp
                                     )
                                     Btn(
                                         if (binding) "Bind ✓" else "M${slot + 1} →",
@@ -151,7 +151,7 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                 if (clip != null && !clip.empty) {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Pal.bg)
-                            .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(6.dp),
+                            .border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(4.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -166,7 +166,7 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                             String.format(java.util.Locale.US, "Length: %.2f bars  (%.1f beats)", clip.lenBeats / 4f, clip.lenBeats),
                             color = Pal.dim, fontSize = 9.sp
                         )
-                        Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             val loopOn = clip.info.getOrNull(17)?.let { it > 0.5f } ?: false
                             Btn("Loop", loopOn, Modifier.weight(1f).fillMaxHeight(), Pal.green) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f) }
                             if (clip.type == 1) {
@@ -176,7 +176,7 @@ fun TrackInspector(ui: UiState, modifier: Modifier = Modifier) {
                             Btn("Edit", false, Modifier.weight(1f).fillMaxHeight(), Pal.blue) { LiveUi.openDetail(0) }
                         }
                         if (arrPlace != null) {
-                            Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Btn(if (arrPlace.muted) "Activate" else "Mute", arrPlace.muted, Modifier.weight(1f).fillMaxHeight(), Pal.red) {
                                     arrPlace.muted = !arrPlace.muted; ui.arrPush()
                                 }

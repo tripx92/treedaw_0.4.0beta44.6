@@ -40,33 +40,33 @@ fun ClipWarpView(ui: UiState) {
     val t = ui.selectedTrack; val s = ui.selScene
     var inspector by remember { mutableStateOf(true) }
     var sliceDlg by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Pal.bg).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize().background(Pal.bg).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (t == null || s < 0 || s >= ui.sceneCount) { Text("Select a clip in SESSION", color = Pal.dim, fontSize = 12.sp); return@Column }
         val clip = t.clips[s]; val loopOn = clip.info[17] > 0.5f
         // ---- шапка: имя, Undo/Redo, Loop, Crop, ×2 Loop, инспектор, действия
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${t.name}  ›  ${if (clip.empty) "empty" else clip.name}", color = Pal.orange, fontSize = 13.sp, modifier = Modifier.widthIn(min = 90.dp, max = 220.dp))
-            Btn(if (ui.playing) "■" else "▶", ui.playing, Modifier.width(34.dp).height(28.dp), Pal.green) { ui.togglePlay() }   // компактный транспорт вместо скрытого TopBar
-            Btn("⏹", false, Modifier.width(34.dp).height(28.dp), Pal.red) { ui.stopAll() }
+            Btn(if (ui.playing) "■" else "▶", ui.playing, Modifier.width(34.dp).height(22.dp), Pal.green) { ui.togglePlay() }   // компактный транспорт вместо скрытого TopBar
+            Btn("⏹", false, Modifier.width(34.dp).height(22.dp), Pal.red) { ui.stopAll() }
             if (!clip.empty) {
-                UndoRedoButtons(ui, 28)
-                Btn("Loop", loopOn, Modifier.width(48.dp).height(28.dp), Pal.green) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f) }
-                Btn("Crop", false, Modifier.width(48.dp).height(28.dp), Pal.orange) { ui.cropClip(t, s) }
-                Btn("×2 Loop", false, Modifier.width(62.dp).height(28.dp), Pal.orange) { ui.duplicateLoop(t, s) }
-                Btn(if (inspector) "◀ Inspector" else "Inspector ▶", inspector, Modifier.width(92.dp).height(28.dp), Pal.blue) { inspector = !inspector }
+                UndoRedoButtons(ui, 22)
+                Btn("Loop", loopOn, Modifier.width(48.dp).height(22.dp), Pal.green) { ui.setClip(t, s, Native.C_LOOP, if (loopOn) 0f else 1f) }
+                Btn("Crop", false, Modifier.width(48.dp).height(22.dp), Pal.orange) { ui.cropClip(t, s) }
+                Btn("×2 Loop", false, Modifier.width(62.dp).height(22.dp), Pal.orange) { ui.duplicateLoop(t, s) }
+                Btn(if (inspector) "◀ Inspector" else "Inspector ▶", inspector, Modifier.width(92.dp).height(22.dp), Pal.blue) { inspector = !inspector }
                 if (clip.type == 1) {
-                    Btn("Slice → Kit", false, Modifier.width(84.dp).height(28.dp), Pal.green) { sliceDlg = true }
-                    Btn("SPLIT STEMS", false, Modifier.width(92.dp).height(28.dp), Pal.orange) { ui.splitStems(t, s) }
+                    Btn("Slice → Kit", false, Modifier.width(84.dp).height(22.dp), Pal.green) { sliceDlg = true }
+                    Btn("SPLIT STEMS", false, Modifier.width(92.dp).height(22.dp), Pal.orange) { ui.splitStems(t, s) }
                 }
-                if (clip.type == 2 && clip.code.isNotEmpty()) Btn(L("Код ↗", "Code ↗"), false, Modifier.width(60.dp).height(28.dp), Pal.blue) { ui.tab = 4 }
-                if (clip.type == 2 && clip.code.isEmpty() && clip.info[30] < 0.5f) Btn("→ Step", false, Modifier.width(52.dp).height(28.dp), Pal.blue) { ui.midiToSeq(t, s) }
-                Btn("Bounce", false, Modifier.width(56.dp).height(28.dp)) { ui.bipDlg = intArrayOf(t.id, s) }
-                Btn("Dup", false, Modifier.width(38.dp).height(28.dp)) { ui.duplicateClip(t, s) }
-                Btn("Delete", false, Modifier.width(52.dp).height(28.dp), Pal.red) { ui.deleteClip(t, s) }
+                if (clip.type == 2 && clip.code.isNotEmpty()) Btn(L("Код ↗", "Code ↗"), false, Modifier.width(60.dp).height(22.dp), Pal.blue) { ui.tab = 4 }
+                if (clip.type == 2 && clip.code.isEmpty() && clip.info[30] < 0.5f) Btn("→ Step", false, Modifier.width(52.dp).height(22.dp), Pal.blue) { ui.midiToSeq(t, s) }
+                Btn("Bounce", false, Modifier.width(56.dp).height(22.dp)) { ui.bipDlg = intArrayOf(t.id, s) }
+                Btn("Dup", false, Modifier.width(38.dp).height(22.dp)) { ui.duplicateClip(t, s) }
+                Btn("Delete", false, Modifier.width(52.dp).height(22.dp), Pal.red) { ui.deleteClip(t, s) }
             } else {
-                Btn("Load audio…", false, Modifier.width(96.dp).height(28.dp)) { ui.requestLoad(t, s) }
-                if (t.isInst) Btn("New MIDI clip", false, Modifier.width(100.dp).height(28.dp), Pal.green) { ui.newMidiClip(t, s) }
-                if (t.isInst) Btn("New Step clip", false, Modifier.width(100.dp).height(28.dp), Pal.green) { ui.newStepSeqClip(t, s) }
+                Btn("Load audio…", false, Modifier.width(96.dp).height(22.dp)) { ui.requestLoad(t, s) }
+                if (t.isInst) Btn("New MIDI clip", false, Modifier.width(100.dp).height(22.dp), Pal.green) { ui.newMidiClip(t, s) }
+                if (t.isInst) Btn("New Step clip", false, Modifier.width(100.dp).height(22.dp), Pal.green) { ui.newStepSeqClip(t, s) }
             }
         }
         if (clip.empty) { SceneParams(ui, s); return@Column }
@@ -74,7 +74,7 @@ fun ClipWarpView(ui: UiState) {
         if (sliceDlg && clip.type == 1) SliceToKitDialog(ui, t, s) { sliceDlg = false }
         if (EnvUi.open) ClipEnvEditor(ui, t, s, clip)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (inspector) Column(Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (inspector) Column(Modifier.width(184.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ClipParams(ui, t, s, clip); SceneParams(ui, s)
             }
             if (clip.type == 2 && clip.info[30] > 0.5f) StepSeqEditor(ui, t, s, Modifier.weight(1f).fillMaxHeight())
@@ -112,12 +112,12 @@ private fun SliceToKitDialog(ui: UiState, t: TrackUi, s: Int, onClose: () -> Uni
             }
         },
         confirmButton = {
-            Btn("OK", true, Modifier.width(72.dp).height(28.dp), Pal.green) {
+            Btn("OK", true, Modifier.width(72.dp).height(22.dp), Pal.green) {
                 ui.clipToSampler(t, s, 2, sliceBy, regions, sens)
                 onClose()
             }
         },
-        dismissButton = { Btn(L("Отмена", "Cancel"), false, Modifier.width(76.dp).height(28.dp)) { onClose() } }
+        dismissButton = { Btn(L("Отмена", "Cancel"), false, Modifier.width(76.dp).height(22.dp)) { onClose() } }
     )
 }
 

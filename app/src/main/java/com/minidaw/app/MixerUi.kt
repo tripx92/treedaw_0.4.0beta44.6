@@ -29,9 +29,9 @@ fun MixerView(ui: UiState) {
 
 @Composable
 private fun StripFrame(title: String, color: Color, onTitle: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.width(104.dp).fillMaxHeight().padding(end = 1.dp).background(Pal.panel)) {
-        Box(Modifier.fillMaxWidth().height(24.dp).background(color).then(if (onTitle != null) Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onTitle() }, onDoubleTap = { onTitle() }) } else Modifier), contentAlignment = Alignment.Center) { Text(title, fontSize = 10.sp, color = Color.Black, maxLines = 1) }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+    Column(Modifier.width(82.dp).fillMaxHeight().padding(end = 1.dp).background(Pal.panel)) {
+        Box(Modifier.fillMaxWidth().height(20.dp).background(color).then(if (onTitle != null) Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onTitle() }, onDoubleTap = { onTitle() }) } else Modifier), contentAlignment = Alignment.Center) { Text(title, fontSize = 10.sp, color = Color.Black, maxLines = 1) }
+        Column(Modifier.weight(1f).fillMaxWidth().padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 
@@ -39,47 +39,7 @@ private fun StripFrame(title: String, color: Color, onTitle: (() -> Unit)? = nul
 private fun Strip(ui: UiState, t: TrackUi, number: Int) {
     val c = t.cfg
     StripFrame((if (t.parent >= 0) "↳ " else "") + t.name, t.colorC, onTitle = { ui.selTrack = t.id }) {
-        // Выбор инструмента (для MIDI-дорожек)
-        if (t.isInst && !t.isGroup) {
-            Chooser(listOf("— Inst —") + Names.inst, t.instType + 1, { ui.setInstType(t, it - 1) }, Modifier.fillMaxWidth().height(20.dp), if (t.instType >= 0) Pal.orange else Pal.btn)
-        }
-        // 4 слота инсертов FX 1..4 прямо в микшере (как в других DAW)
-        val activeSlots = (0 until 32).filter { c[fxTypeIdx(it)].toInt() >= 0 }
-        val nextFree = (0 until 32).firstOrNull { c[fxTypeIdx(it)].toInt() < 0 }
-        val shownSlots = if (nextFree != null) activeSlots + nextFree else activeSlots
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 92.dp).verticalScroll(rememberScrollState())
-                .background(Pal.bg, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-                .border(0.5.dp, Pal.line, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            for (slot in shownSlots) {
-                val fxType = c[fxTypeIdx(slot)].toInt()
-                val fxOn = c[fxOnIdx(slot)] > 0.5f
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (fxType >= 0) {
-                        Btn("●", fxOn, Modifier.width(18.dp).height(18.dp), Pal.yellow) { ui.bypassFx(t, slot, !fxOn) }
-                    }
-                    Chooser(
-                        listOf("+ FX ${slot + 1}/32") + Names.fx,
-                        fxType + 1,
-                        { ui.setFxType(t, slot, it - 1) },
-                        Modifier.weight(1f).height(18.dp),
-                        if (fxType >= 0 && fxOn) Pal.panel2 else Pal.btn
-                    )
-                }
-            }
-        }
-        if (!t.isGroup) Chooser(listOf("No filter", "Low-pass", "High-pass"), c[12].toInt(), { ui.setTrack(t, Native.T_STRIP, it.toFloat()) }, Modifier.fillMaxWidth().height(20.dp))
-        if (!t.isGroup && c[12] > 0.5f) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            val hz = 20f * 1000f.pow(c[13]); val q = 0.6f + c[14] * c[14] * 10f
-            Knob("Freq", c[13], if (hz >= 1000f) String.format(java.util.Locale.US, "%.2f kHz", hz / 1000f) else String.format(java.util.Locale.US, "%.0f Hz", hz), Pal.orange, { ui.setTrack(t, Native.T_CUT, it) }, default = 0.6f,
-                edit = NumEdit(hz, 20f, 20000f, "Hz", 0, 100f, 1f) { v -> ui.setTrack(t, Native.T_CUT, (ln(v / 20f) / ln(1000f)).coerceIn(0f, 1f)) }, knob = 28.dp)
-            Knob("Res", c[14], String.format(java.util.Locale.US, "Q %.1f", q), Pal.orange, { ui.setTrack(t, Native.T_RES, it) }, default = 0.2f,
-                edit = NumEdit(q, 0.6f, 10.6f, "Q", 1, 0.5f, 0.1f) { v -> ui.setTrack(t, Native.T_RES, kotlin.math.sqrt(((v - 0.6f) / 10f).coerceAtLeast(0f)).coerceIn(0f, 1f)) }, knob = 28.dp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            if (!t.isGroup) PctKnob("Drive", c[15], Pal.yellow, 0f) { ui.setTrack(t, Native.T_DRIVE, it) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             PanKnob(c[4], { ui.setTrack(t, Native.T_PAN, it) })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
