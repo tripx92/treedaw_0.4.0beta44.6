@@ -295,7 +295,7 @@ private:
     bool scNeed[2][MAX_TRACKS] = {};
     float retL[2][CHUNK], retR[2][CHUNK], mixL[CHUNK], mixR[CHUNK];
     float retVol[2] = {0.85f, 0.85f}, retP[2][3] = {{0.6f, 0.4f, 1.f}, {0.2f, 0.45f, 0.6f}};
-    float masterVol = 0.85f, xfPos = 0.5f, metroVol = 0.5f, limCeil = 0.98f; bool metroOn = false, limOn = true; bool clipOn = false; float clipDriveDb = 0.f, clipGain = 1.f; float swingPct = 50.f, grooveAmt = 0.f; int grooveIdx = 0;
+    float masterVol = 0.85f, xfPos = 0.5f, metroVol = 0.5f, limCeil = 0.98f; bool metroOn = false, limOn = true; bool clipOn = false; float clipDriveDb = 0.f, clipGain = 1.f; float swingPct = 50.f, grooveAmt = 0.f; int grooveIdx = 0; int xfCurve = 0;
     Reverb reverb; PingPong pingpong; Limiter limiter; Rng rng;
     mclip::Clipper mclp; mlim::Limiter mlm;   // студийные Master Clipper и Master Limiter (clipOn / limOn - их включение)
     float clickPh = 0, clickEnv = 0, clickHz = 1000.f;

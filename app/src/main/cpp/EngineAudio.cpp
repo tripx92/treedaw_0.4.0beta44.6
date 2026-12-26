@@ -323,7 +323,15 @@ void Engine::processTrack(int t, int n, const float* inL, const float* inR) {
     float vol = faderToGain(clampf(T.vol + T.mVol, 0.f, 1.f)), pan = clampf(T.pan + T.mPan, -1.f, 1.f);
     float gl = pan > 0 ? 1.f - pan : 1.f, gr = pan < 0 ? 1.f + pan : 1.f;
     float xg = 1.f;
-    if (T.xf == 0) xg = std::cos(xfPos * PI_F * 0.5f); else if (T.xf == 2) xg = std::sin(xfPos * PI_F * 0.5f);
+    if (T.xf == 0 || T.xf == 2) {
+        const bool isA = (T.xf == 0);
+        switch (xfCurve) {
+            case 1: xg = isA ? (1.f - xfPos) : xfPos; break;
+            case 2: xg = isA ? std::min(1.f, 2.f * (1.f - xfPos)) : std::min(1.f, 2.f * xfPos); break;
+            case 3: xg = isA ? clampf((0.97f - xfPos) / 0.07f, 0.f, 1.f) : clampf((xfPos - 0.03f) / 0.07f, 0.f, 1.f); break;
+            default: xg = isA ? std::cos(xfPos * PI_F * 0.5f) : std::sin(xfPos * PI_F * 0.5f); break;
+        }
+    }
     bool on = (T.active && R.audible) || (renderIgnoreMute && renderMaskOn && renderMask[t]);
     float target = on ? vol * xg : 0.f;
     float sa = clampf(T.sendA + T.mSA, 0.f, 1.f), sb = clampf(T.sendB + T.mSB, 0.f, 1.f); sa *= sa; sb *= sb;

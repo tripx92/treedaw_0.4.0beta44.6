@@ -140,6 +140,7 @@ void Engine::applyCmd(const Cmd& c) {
                 case 9: swingPct = clampf(c.f1, 50.f, 75.f); break;
                 case 10: grooveIdx = std::max(0, std::min(mt::GROOVE_N - 1, (int)std::lround(c.f1))); break;
                 case 11: grooveAmt = clampf(c.f1, 0.f, 1.f); break;
+                case 12: xfCurve = std::max(0, std::min(3, (int)std::lround(c.f1))); break;
             }
             break;
         case OP_MASTER_FX: {
@@ -1018,7 +1019,7 @@ void Engine::getProjectCfg(float* o) {
     o[0] = (float)bpm; o[1] = (float)globalQ; o[2] = retVol[0]; o[3] = retVol[1];
     for (int i = 0; i < 3; i++) { o[4 + i] = retP[0][i]; o[7 + i] = retP[1][i]; }
     o[10] = masterVol; o[11] = xfPos; o[12] = metroVol; o[13] = linToDb(limCeil); o[14] = limOn ? 1.f : 0.f; o[15] = emptyStop ? 1.f : 0.f; o[16] = recQuant ? 1.f : 0.f;
-    o[17] = (float)sceneCount; o[18] = metroOn ? 1.f : 0.f; o[19] = clipOn ? 1.f : 0.f; o[52] = clipDriveDb; o[53] = swingPct; o[54] = (float)grooveIdx; o[55] = grooveAmt;
+    o[17] = (float)sceneCount; o[18] = metroOn ? 1.f : 0.f; o[19] = clipOn ? 1.f : 0.f; o[52] = clipDriveDb; o[53] = swingPct; o[54] = (float)grooveIdx; o[55] = grooveAmt; o[56] = (float)xfCurve;
     for (int i = 0; i < 32 && i < MAX_SCENES; i++) o[20 + i] = sceneBpm[i];
 }
 
