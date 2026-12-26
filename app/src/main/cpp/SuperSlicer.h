@@ -137,14 +137,14 @@ public:
                 int flags = (int)std::lround(ext[b + 7]);
                 bool rev = (flags & 1) != 0;
                 float effChance = clampf(stChance * (1.0f - v(3) * 0.45f), 0.f, 1.f);
-                if (smpSlot >= 0 && smpSlot < MAX_SLOTS && rng.next01() <= effChance) {
+                if (smpSlot >= 0 && smpSlot < MAX_SLOTS && (rng.next() * 0.5f + 0.5f) <= effChance) {
                     float rndP = v(2);
-                    if (rndP > 0.02f && rng.next01() < rndP) {
+                    if (rndP > 0.02f && (rng.next() * 0.5f + 0.5f) < rndP) {
                         bool upOnly = ext[3] > 0.5f;
-                        int raw = upOnly ? (int)std::lround(rng.next01() * 12.f) : (int)std::lround((rng.next01() - 0.5f) * 24.f);
+                        int raw = upOnly ? (int)std::lround((rng.next() * 0.5f + 0.5f) * 12.f) : (int)std::lround(((rng.next() * 0.5f + 0.5f) - 0.5f) * 24.f);
                         stPitch += (float)quantizePitchToMask(raw, (int)std::lround(ext[2]), upOnly);
                     }
-                    if (v(3) > 0.35f && rng.next01() < (v(3) - 0.35f) * 0.5f) rev = !rev;
+                    if (v(3) > 0.35f && (rng.next() * 0.5f + 0.5f) < (v(3) - 0.35f) * 0.5f) rev = !rev;
                     float effGate = clampf(stGate * v(0), 0.08f, 1.0f) / (float)rep;
                     float effFade = clampf(std::max(stFade, v(1)), 0.f, 1.f);
                     triggerSlice(smpSlot, slcIdx, 0.92f, stPitch, rev, effGate, effFade, stepSamples);
